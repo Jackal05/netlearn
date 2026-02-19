@@ -179,7 +179,7 @@ NetLearn es una aplicación web educativa interactiva que transforma el aprendiz
 ## 📁 Estructura del Proyecto
 
 ```
-duo-redes/
+netlearn/
 ├── index.html              # Página principal
 ├── app.js                  # Lógica principal de la aplicación (~1300 líneas)
 ├── lessons.js              # Base de datos de lecciones (extraído)
