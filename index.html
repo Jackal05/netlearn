@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetLearn - Conecta con el Conocimiento</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Poppins:wght@400;700&display=swap"
+        rel="stylesheet">
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="assets/img/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg" />
+    <link rel="shortcut icon" href="assets/img/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="styles.css">
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+
+<body>
+    <!-- Placement Test View -->
+    <div id="placement-view" class="full-screen-view placement-overlay" style="display: none;" role="dialog"
+        aria-labelledby="placement-title" aria-modal="true">
+        <!-- Decoración de fondo -->
+        <div class="placement-bg-decoration" aria-hidden="true">
+            <div class="placement-particle" style="top: 20%; left: 10%; animation-delay: 0s;"></div>
+            <div class="placement-particle" style="top: 40%; left: 80%; animation-delay: 2s;"></div>
+            <div class="placement-particle" style="top: 60%; left: 15%; animation-delay: 4s;"></div>
+            <div class="placement-particle" style="top: 80%; left: 70%; animation-delay: 1s;"></div>
+            <div class="placement-particle" style="top: 30%; left: 50%; animation-delay: 3s;"></div>
+            <div class="placement-particle" style="top: 70%; left: 40%; animation-delay: 5s;"></div>
+        </div>
+
+        <!-- Pantalla de introducción -->
+        <div class="placement-card" id="placement-intro">
+            <div class="placement-icon-container" aria-hidden="true">
+                <i class="fas fa-rocket placement-icon"></i>
+            </div>
+
+            <div class="placement-title" id="placement-title">¿Eres nuevo aquí?</div>
+
+            <p class="placement-text">Podemos personalizar tu experiencia. Si ya sabes de redes, ¡haz el test y salta
+                las bases!</p>
+
+            <div style="text-align: center; margin-bottom: 25px;">
+                <div class="placement-badge">
+                    <i class="fas fa-clock"></i> 5 minutos
+                </div>
+            </div>
+
+            <div class="placement-benefits">
+                <div class="benefit-item">
+                    <i class="fas fa-check-circle"></i>
+                    <span>Personaliza tu ruta de aprendizaje</span>
+                </div>
+                <div class="benefit-item">
+                    <i class="fas fa-rocket"></i>
+                    <span>Salta contenido que ya dominas</span>
+                </div>
+                <div class="benefit-item">
+                    <i class="fas fa-trophy"></i>
+                    <span>Desbloquea módulos avanzados</span>
+                </div>
+            </div>
+
+            <button type="button" class="btn-premium" onclick="startPlacementTest()" aria-label="Iniciar test de nivel">
+                <i class="fas fa-graduation-cap" aria-hidden="true"></i> Hacer test de nivel
+            </button>
+            <button type="button" class="btn-ghost" onclick="skipPlacementTest()"
+                aria-label="Saltar test y empezar desde cero">
+                No, empezar desde cero
+            </button>
+        </div>
+
+        <!-- Pantalla de preguntas -->
+        <div class="placement-card" id="placement-questions" style="display: none; max-width: 500px;" role="form"
+            aria-label="Preguntas del test de nivel">
+            <div class="placement-title">Test de Nivel</div>
+            <div id="placement-question-container" role="region" aria-live="polite"></div>
+        </div>
+
+        <!-- Pantalla de resultados -->
+        <div class="placement-card" id="placement-results" style="display: none;">
+            <div class="placement-icon-container"
+                style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                <i class="fas fa-trophy placement-icon" style="color: white;"></i>
+            </div>
+            <div class="placement-title">¡Resultados!</div>
+            <div id="placement-result-message" style="margin: 20px 0; font-size: 18px; color: #334155;"></div>
+            <button type="button" class="btn-premium" onclick="finishPlacementTest()">Continuar a mi ruta</button>
+        </div>
+
+        <!-- Pantalla de carga -->
+        <div class="placement-card" id="placement-loading" style="display: none;">
+            <div class="loading-spinner-container">
+                <div class="loading-spinner"></div>
+            </div>
+            <div class="placement-title" style="font-size: 24px; margin-top: 20px;">Procesando...</div>
+            <p class="placement-text" style="margin-bottom: 0;">Estamos preparando tu experiencia personalizada</p>
+        </div>
+    </div>
+
+    <!-- Login View (Full Screen) -->
+    <!-- Login View (New Design) -->
+    <div id="login-view" class="full-screen-view">
+
+        <!-- Login Card (Original Design) -->
+        <div id="login-card" class="login-card-container">
+            <div class="login-heading">NetLearn</div>
+            <div style="text-align: center; margin-bottom: 20px;">
+                <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn" style="height: 80px; width: auto;">
+            </div>
+            <form id="login-form" class="login-form-new" role="form" aria-label="Formulario de inicio de sesión">
+                <input required="" class="login-input" type="text" id="login-identifier"
+                    placeholder="Usuario o Correo electrónico" autocomplete="username"
+                    aria-label="Usuario o correo electrónico">
+                <input class="login-input" type="password" id="login-password" placeholder="Contraseña" required
+                    aria-label="Contraseña" autocomplete="current-password">
+                <span class="forgot-password"><a href="#" onclick="forgotPassword(event)"
+                        aria-label="¿Olvidaste tu contraseña?">¿Olvidaste tu
+                        contraseña?</a></span>
+                <input class="login-btn-new" type="submit" value="Iniciar Sesión" aria-label="Botón de iniciar sesión">
+            </form>
+
+            <div class="agreement">
+                ¿No tienes cuenta? <a href="#" onclick="showRegister(event)">Regístrate aquí</a>
+            </div>
+
+            <div class="social-account-container">
+                <span class="title">O inicia sesión con</span>
+                <div class="social-accounts">
+                    <button class="social-button google">
+                        <svg class="svg" xmlns="http://www.w3.org/2000/svg" height="1em" viewBox="0 0 488 512">
+                            <path
+                                d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z">
+                            </path>
+                        </svg>
+                    </button>
+                    <button class="social-button apple">
+                        <svg class="svg" xmlns="http://www.w3.org/2000/svg" height="1em" viewBox="0 0 384 512">
+                            <path
+                                d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z">
+                            </path>
+                        </svg>
+                    </button>
+                    <button class="social-button twitter">
+                        <svg class="svg" xmlns="http://www.w3.org/2000/svg" height="1em" viewBox="0 0 512 512">
+                            <path
+                                d="M389.2 48h70.6L305.6 224.2 487 464H345L233.7 318.6 106.5 464H35.8L200.7 275.5 26.8 48H172.4L272.9 180.9 389.2 48zM364.4 421.8h39.1L151.1 88h-42L364.4 421.8z">
+                            </path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <span class="agreement"><a href="#">Términos y condiciones</a></span>
+        </div>
+
+        <!-- Register Card (Using Original Styles) -->
+        <div id="register-card" class="login-card-container" style="display: none;">
+            <div class="login-heading">Crear Cuenta</div>
+            <div style="text-align: center; margin-bottom: 20px;">
+                <i class="fas fa-user-plus" style="font-size: 50px; color: #1089D3;"></i>
+            </div>
+            <form id="register-form" class="login-form-new">
+                <input required="" class="login-input" type="text" id="register-name" placeholder="Nombre completo">
+                <input required="" class="login-input" type="email" id="register-email"
+                    placeholder="Correo electrónico">
+                <input required="" class="login-input" type="password" id="register-password" placeholder="Contraseña">
+
+                <input class="login-btn-new" type="submit" value="Registrarse">
+            </form>
+
+            <div class="agreement">
+                ¿Ya tienes cuenta? <a href="#" onclick="showLogin(event)">Inicia Sesión</a>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Loading View (Full Screen) -->
+    <div id="loading-view" class="full-screen-view" style="display: none;" role="status" aria-label="Cargando">
+        <div class="loader-content">
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="loading-text" aria-live="polite">Conectando al servidor...</p>
+        </div>
+    </div>
+
+    <!-- Main App Dashboard (Hidden initially) -->
+    <div id="app-dashboard" style="display: none;" role="main">
+        <div class="container">
+            <div id="dashboard-header" class="header" role="banner">
+                <div class="logo">
+                    <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn Logo" class="logo-img">
+                </div>
+                <button id="theme-toggle" class="stat" aria-label="Alternar modo oscuro">
+                    <i class="fas fa-moon stat-icon"></i>
+                </button>
+                <div class="stats" role="navigation" aria-label="Estadísticas del usuario">
+                    <div class="stat stat-points" role="status" aria-label="Puntos totales">
+                        <i class="fas fa-star stat-icon" aria-hidden="true"></i>
+                        <div class="stat-content">
+                            <div class="stat-value" id="total-points" aria-live="polite">0</div>
+                            <div class="stat-label">Puntos</div>
+                        </div>
+                    </div>
+                    <div class="stat stat-streak" role="status" aria-label="Racha de días">
+                        <i class="fas fa-fire stat-icon" aria-hidden="true"></i>
+                        <div class="stat-content">
+                            <div class="stat-value" id="streak" aria-live="polite">0</div>
+                            <div class="stat-label">Racha</div>
+                        </div>
+                    </div>
+                    <!-- Añadido contador de vidas -->
+                    <div class="stat stat-lives" role="status" aria-label="Vidas disponibles">
+                        <i class="fas fa-heart stat-icon" aria-hidden="true"></i>
+                        <div class="stat-content">
+                            <div class="stat-value" id="lives-display" aria-live="assertive">5</div>
+                            <div class="stat-label">Vidas</div>
+                            <div id="lives-timer" class="stat-timer"
+                                style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: none;">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stat stat-lessons" role="status" aria-label="Lecciones completadas">
+                        <i class="fas fa-check-circle stat-icon" aria-hidden="true"></i>
+                        <div class="stat-content">
+                            <div class="stat-value" id="completed-lessons">0</div>
+                            <div class="stat-label">Lecciones</div>
+                        </div>
+                    </div>
+                    <!-- Profile Button -->
+                    <div class="stat stat-profile" onclick="toggleProfile()" style="cursor: pointer;" role="button"
+                        tabindex="0" aria-label="Menú de perfil" onkeypress="if(event.key==='Enter')toggleProfile()">
+                        <i class="fas fa-user-circle stat-icon" aria-hidden="true"></i>
+                        <div class="stat-content">
+                            <div class="stat-value" style="font-size: 14px; text-transform: capitalize;"
+                                id="header-username">Perfil</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="main-content">
+                <div id="lesson-list-view">
+                    <div id="welcome-message"
+                        style="margin-bottom: 20px; font-size: 24px; font-weight: bold; color: #1B3B5F;"></div>
+                    <h2>Elige una lección</h2>
+                    <div class="lesson-list" id="lesson-list"></div>
+                </div>
+
+                <div id="lesson-view" style="display: none;" role="region" aria-label="Vista de lección">
+                    <div class="lesson-header-nav">
+                        <div class="lesson-title-nav" id="lesson-title-nav"></div>
+
+                        <!-- Grupo de controles: corazones + botón salir -->
+                        <div class="lesson-controls-group">
+                            <div class="lesson-lives-counter" id="lesson-lives-container" aria-live="assertive"
+                                aria-label="Vidas restantes">
+                                <!-- Los corazones se generan dinámicamente -->
+                            </div>
+
+                            <button class="exit-button" onclick="exitLesson()" title="Salir de la lección"
+                                aria-label="Salir de la lección">
+                                <i class="fas fa-times" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="exercise-counter" id="exercise-counter"></div>
+
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+                    </div>
+
+                    <div id="exercise-content"></div>
+
+                    <div class="completion-screen" id="completion-screen">
+                        <div class="completion-icon"><i class="fas fa-trophy"></i></div>
+                        <div class="completion-title">¡Lección completada!</div>
+                        <div class="completion-points">+<span id="lesson-points">0</span> puntos</div>
+
+                        <div class="completion-stats"
+                            style="display: flex; gap: 20px; justify-content: center; margin: 20px 0;">
+                            <div class="stat-item" style="text-align: center;">
+                                <div style="font-size: 1rem; color: #64748b; margin-bottom: 5px;"><i
+                                        class="fas fa-bullseye" style="color: #10B981;"></i> Precisión</div>
+                                <div id="lesson-accuracy" style="font-size: 1.5rem; font-weight: 800; color: #1e293b;">
+                                    100%</div>
+                            </div>
+                            <div class="stat-item" style="text-align: center;">
+                                <div style="font-size: 1rem; color: #64748b; margin-bottom: 5px;"><i
+                                        class="fas fa-clock" style="color: #F59E0B;"></i> Tiempo</div>
+                                <div id="lesson-time" style="font-size: 1.5rem; font-weight: 800; color: #1e293b;">00:00
+                                </div>
+                            </div>
+                        </div>
+                        <button class="button" onclick="returnToLessons()">Volver a lecciones</button>
+                    </div>
+                </div>
+
+                <!-- Profile View -->
+                <div id="profile-view" style="display: none; text-align: center;">
+                    <h2 style="margin-bottom: 10px;">Tu Perfil</h2>
+                    <div style="font-size: 80px; color: #1B3B5F; margin-bottom: 20px;">
+                        <i class="fas fa-user-circle"></i>
+                    </div>
+                    <h3 id="profile-name" style="font-size: 32px; color: #1B3B5F; margin-bottom: 30px;">Usuario</h3>
+
+                    <div class="profile-stats">
+                        <!-- Stats will be cloned here or just summarized -->
+                        <div class="stat" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                            <i class="fas fa-star stat-icon" style="color: #FFD700;"></i>
+                            <div class="stat-content">
+                                <div class="stat-value" id="profile-points">0</div>
+                                <div class="stat-label">Puntos Totales</div>
+                            </div>
+                        </div>
+                        <div class="stat" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                            <i class="fas fa-check-circle stat-icon" style="color: #4ADE80;"></i>
+                            <div class="stat-content">
+                                <div class="stat-value" id="profile-lessons">0</div>
+                                <div class="stat-label">Lecciones</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 20px;">
+                        <button class="button secondary" onclick="resetPasswordLoggedIn()"
+                            style="font-size: 14px; padding: 10px 20px; border-color: #cbd5e1;">
+                            <i class="fas fa-key"></i> Restablecer Contraseña
+                        </button>
+                    </div>
+
+                    <button class="button secondary" onclick="logoutUser()">Cerrar Sesión</button>
+                    <button class="button" onclick="toggleProfile()" style="margin-left: 10px;">Volver</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+        <p>Desarrollado por <strong>Lama IT Solutions</strong></p>
+    </footer>
+
+    <script src="db.js"></script>
+    <script src="lessons.js"></script>
+    <script src="app.js"></script>
+    <script src="debug_suite.js"></script>
+</body>
+
+</html>
