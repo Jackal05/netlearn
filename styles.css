@@ -246,39 +246,13 @@ body {
     margin: 0 auto;
 }
 
-/* Línea central del roadmap */
-.lesson-list::before {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: 0;
-    bottom: 0;
-    width: 6px;
-    /* Hacemos la ruta un poco más ancha */
-    background: linear-gradient(180deg, rgba(4, 159, 217, 0.4) 0%, rgba(30, 58, 138, 0.4) 100%);
-    border-radius: 10px;
-    transform: translateX(-50%);
-    z-index: 0;
-}
-
 /* Contenedor de cada lección en el roadmap */
 .roadmap-item {
     position: relative;
     margin-bottom: 80px;
     display: flex;
     align-items: center;
-    align-items: center;
     animation: fadeInUp 0.5s ease-out backwards;
-}
-
-/* Ensure stats container is flex and visible */
-.stats {
-    display: flex;
-    justify-content: center;
-    /* Center them */
-    gap: 16px;
-    flex-wrap: wrap;
-    /* Safety for small screens */
 }
 
 @keyframes fadeInUp {
@@ -304,7 +278,14 @@ body {
     padding-left: 52%;
 }
 
-/* Nodo circular en el centro */
+/* Ensure stats container is flex and visible */
+.stats {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
 .lesson-node {
     position: absolute;
     left: 50%;
@@ -317,8 +298,8 @@ body {
     justify-content: center;
     font-size: 32px;
     z-index: 2;
-    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2), 0 10px 20px rgba(0, 0, 0, 0.3);
-    /* Botón 3D grueso */
+    box-shadow: 0 6px 0 rgba(0, 100, 150, 0.5), 0 10px 20px rgba(0, 0, 0, 0.3);
+    /* Botón 3D grueso ajustado al modo oscuro */
     transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     border: 5px solid var(--card-bg);
 }
