@@ -18,6 +18,7 @@ const DEFAULT_SCHEMA = {
     },
     stats: {
         points: 0,
+        nodes: 500,
         streak: 0,
         lives: 5,
         nextLifeRegen: null,
@@ -274,6 +275,33 @@ class LocalDB {
         this.data.stats.points += amount;
         this.save();
         return this.data.stats.points;
+    }
+
+    /**
+     * Añade Nodos al saldo del usuario.
+     * @param {number} amount - Cantidad de Nodos a añadir
+     * @returns {number} Total de Nodos después de la adición
+     */
+    addNodes(amount) {
+        if (this.data.stats.nodes === undefined) this.data.stats.nodes = 500;
+        this.data.stats.nodes += amount;
+        this.save();
+        return this.data.stats.nodes;
+    }
+
+    /**
+     * Gasta Nodos del saldo del usuario.
+     * @param {number} amount - Cantidad de Nodos a gastar
+     * @returns {{ success: boolean, remaining: number }} Resultado de la operación
+     */
+    spendNodes(amount) {
+        if (this.data.stats.nodes === undefined) this.data.stats.nodes = 500;
+        if (this.data.stats.nodes < amount) {
+            return { success: false, remaining: this.data.stats.nodes };
+        }
+        this.data.stats.nodes -= amount;
+        this.save();
+        return { success: true, remaining: this.data.stats.nodes };
     }
 
     /**

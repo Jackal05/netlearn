@@ -165,26 +165,26 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
 
 .stats {
     display: flex;
-    gap: 16px;
+    gap: 8px;
     align-items: center;
-    margin-right: 15%;
-    /* Aumentado para empujar más a la izquierda */
+    flex-wrap: nowrap;
+    margin-right: 0;
 }
 
 .stat {
     background: var(--card-bg);
-    padding: 8px 16px;
+    padding: 6px 12px;
     border-radius: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: default;
-    min-width: 80px;
+    min-width: 0;
     color: inherit;
-    /* Reset color */
+    flex-shrink: 0;
 }
 
 .stat:hover {
@@ -313,10 +313,9 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
 
 .stat-value {
     font-family: 'Nunito', sans-serif;
-    font-size: 26px;
+    font-size: 20px;
     font-weight: 800;
     color: var(--text-color) !important;
-    /* Restore dark text color */
     line-height: 1;
     letter-spacing: -0.5px;
 }
@@ -354,7 +353,30 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
     margin-bottom: 80px;
     display: flex;
     align-items: center;
-    animation: fadeInUp 0.5s ease-out backwards;
+    /* Estado inicial: invisible y desplazado */
+    opacity: 0;
+    transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Desplazamiento inicial según lado */
+.roadmap-item.left  { transform: translateX(-60px); }
+.roadmap-item.right { transform: translateX(60px); }
+
+/* Cuando el observer activa la clase */
+.roadmap-item.is-visible {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+/* Badge de módulo también animado */
+.module-badge-container {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.9);
+    transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.module-badge-container.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
 }
 
 @keyframes fadeInUp {
@@ -384,8 +406,9 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
 .stats {
     display: flex;
     justify-content: center;
-    gap: 16px;
-    flex-wrap: wrap;
+    gap: 8px;
+    flex-wrap: nowrap;
+    align-items: center;
 }
 
 .lesson-node {
@@ -1281,30 +1304,27 @@ h2 {
 /* Timer Premium Styles */
 .stat-timer {
     font-size: 11px !important;
-    color: #64748b !important;
-    font-weight: 700 !important;
-    margin-top: 4px !important;
-    background: #f1f5f9;
-    padding: 3px 8px;
-    border-radius: 12px;
+    font-weight: 800 !important;
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: -2px !important;
+    background: linear-gradient(135deg, #fff0f4 0%, #fce7ef 100%);
+    color: #D9205A !important;
+    padding: 3px 9px;
+    border-radius: 20px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 5px;
     letter-spacing: 0.5px;
-    border: 1px solid #e2e8f0;
+    border: 1.5px solid rgba(217, 32, 90, 0.25);
+    box-shadow: 0 1px 6px rgba(255, 75, 130, 0.15);
 }
 
 .dark-mode .stat-timer {
-    background: #1e293b;
-    border-color: #334155;
-    color: #94a3b8 !important;
-}
-
-.timer-icon {
-    font-size: 10px;
-    color: #3b82f6;
-    animation: spinSlow 3s linear infinite;
+    background: linear-gradient(135deg, #2d1520 0%, #3d1a28 100%);
+    border-color: rgba(255, 75, 130, 0.3);
+    color: #FF4B82 !important;
+    box-shadow: 0 1px 6px rgba(255, 75, 130, 0.2);
 }
 
 @keyframes spinSlow {
@@ -1414,10 +1434,28 @@ h2 {
     margin-bottom: 10px;
 }
 
+.completion-nodes {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 20px;
+    font-weight: 800;
+    color: #00C8FF;
+    margin-bottom: 16px;
+    letter-spacing: 1px;
+}
+
+.completion-nodes-label {
+    font-size: 16px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    opacity: 0.85;
+}
+
 .completion-points {
     font-family: 'JetBrains Mono', monospace;
     font-size: 28px;
     color: #10b981;
+    margin-bottom: 6px;
     font-weight: 700;
     margin: 20px 0;
     letter-spacing: -0.5px;
@@ -1891,7 +1929,7 @@ h2 {
 /* --- Mobile Responsiveness --- */
 @media (max-width: 768px) {
     body {
-        padding: 10px;
+        padding: 8px;
     }
 
     .container {
@@ -1899,89 +1937,158 @@ h2 {
         padding: 0;
     }
 
-    /* Header */
+    /* ── Header ── */
     .header {
         flex-direction: column;
-        gap: 20px;
-        padding: 15px;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        top: 8px;
     }
 
     .logo {
-        margin-bottom: 10px;
+        margin-bottom: 0;
     }
 
+    .logo-img {
+        height: 52px;
+    }
+
+    /* Stats: 2 por fila, centrados */
     .stats {
-        flex-wrap: wrap;
+        flex-wrap: wrap !important;
         justify-content: center;
-        gap: 10px;
+        gap: 8px;
         width: 100%;
+        margin-right: 0;
     }
 
     .stat {
-        flex: 1 1 40%;
-        /* 2 items per row */
-        min-width: 140px;
-        padding: 8px 12px;
+        flex: 1 1 calc(50% - 8px);
+        min-width: 0;
+        max-width: calc(50% - 4px);
+        padding: 7px 10px;
         justify-content: center;
+        border-radius: 16px;
     }
 
-    .stat-content {
-        align-items: flex-start;
+    /* Perfil ocupa una fila completa */
+    .stat-profile {
+        flex: 1 1 100%;
     }
 
-    /* Main Content */
+    .stat-value {
+        font-size: 18px;
+    }
+
+    .stat-icon svg,
+    .duo-stat-svg,
+    .duo-energy-svg {
+        width: 26px !important;
+        height: 26px !important;
+    }
+
+    .theme-toggle-animated {
+        display: none; /* Mover a otro lugar si se necesita en mobile */
+    }
+
+    /* ── Main Content ── */
     .main-content {
-        padding: 20px;
+        padding: 16px 14px;
+        border-radius: 14px;
     }
 
-    /* Login View */
+    /* ── Login ── */
     .login-card-container {
-        width: 90%;
-        margin: 0;
-        padding: 20px;
+        width: 92%;
+        padding: 24px 20px;
+        border-radius: 20px;
     }
 
     .login-heading {
         font-size: 24px;
     }
 
-    /* Profile View */
-    .profile-stats {
-        flex-direction: column;
-        align-items: center;
+    /* ── Roadmap ── */
+    .lesson-list::before {
+        left: 24px;
     }
 
-    .profile-stats .stat {
-        width: 100%;
-        max-width: none;
+    .roadmap-item.left,
+    .roadmap-item.right {
+        justify-content: flex-start;
+        padding-left: 68px;
+        padding-right: 0;
     }
 
-    /* Adjust Lesson List (Roadmap) - existing rules are at line 431, adding supplements here or relying on them */
-    /* Ensuring roadmap items don't overflow */
-    .lesson-list {
-        padding: 20px 0;
+    /* En mobile todos los items entran por la izquierda */
+    .roadmap-item.left,
+    .roadmap-item.right {
+        transform: translateX(-40px);
+    }
+    .roadmap-item.is-visible {
+        transform: translateX(0);
     }
 
-    /* Lesson View */
+    .lesson-node {
+        left: 24px;
+        transform: translateX(0) !important;
+        width: 46px;
+        height: 46px;
+        font-size: 20px;
+        border-width: 3px;
+    }
+
+    .lesson-node:not(.locked):hover {
+        transform: translateX(0) translateY(3px) !important;
+    }
+
+    .lesson-connector {
+        display: none;
+    }
+
+    .lesson-card {
+        width: calc(100% - 68px);
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding: 18px 16px;
+        border-radius: 16px;
+    }
+
+    .lesson-title {
+        font-size: 15px;
+    }
+
+    .lesson-description {
+        font-size: 13px;
+    }
+
+    .module-badge {
+        font-size: 13px;
+        padding: 12px 22px;
+        border-radius: 50px;
+    }
+
+    /* ── Lesson View ── */
     .lesson-header-nav {
-        flex-direction: column;
-        gap: 10px;
-        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-bottom: 12px;
+        margin-bottom: 14px;
+    }
+
+    .lesson-title-nav {
+        font-size: 16px;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .lesson-controls-group {
-        align-self: flex-end;
-        margin-top: -35px;
-    }
-
-    .lesson-energy-counter {
-        padding: 6px 12px;
         gap: 8px;
-    }
-
-    .lesson-energy {
-        width: 30px;
-        height: 30px;
+        margin-top: 0;
     }
 
     .exit-button {
@@ -1990,21 +2097,160 @@ h2 {
         font-size: 16px;
     }
 
+    .lesson-energy-counter {
+        padding: 5px 10px;
+        gap: 6px;
+    }
+
+    .lesson-energy {
+        width: 28px;
+        height: 28px;
+    }
+
+    .progress-bar {
+        margin-bottom: 20px;
+        height: 10px;
+    }
+
+    .question-text {
+        font-size: 17px !important;
+        line-height: 1.55 !important;
+        margin-bottom: 20px !important;
+    }
+
+    .question {
+        font-size: 18px;
+        margin-bottom: 20px;
+    }
+
+    .option {
+        padding: 14px 18px;
+        font-size: 15px;
+        border-radius: 12px;
+    }
+
+    .options {
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+
+    #check-button {
+        width: 100%;
+        justify-content: center;
+        font-size: 16px;
+        padding: 14px;
+    }
+
+    /* Drag & drop en móvil */
     .matching-container {
         grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    /* ── Completion Screen ── */
+    .completion-screen {
+        padding: 24px 16px;
+    }
+
+    .completion-icon {
+        font-size: 60px;
+        margin-bottom: 14px;
+    }
+
+    .completion-title {
+        font-size: 24px;
+    }
+
+    .completion-points {
+        font-size: 22px;
+    }
+
+    .completion-nodes {
+        font-size: 17px;
+    }
+
+    .completion-screen .button {
+        width: 100%;
+        justify-content: center;
+    }
+
+    /* ── Profile ── */
+    .profile-stats {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .profile-stats .stat {
+        max-width: none;
+        width: 100%;
+    }
+
+    /* ── SweetAlert2 en móvil ── */
+    .swal2-popup {
+        padding: 28px 20px 22px !important;
+        border-radius: 20px !important;
+        width: 90vw !important;
+        max-width: none !important;
+    }
+
+    .swal2-title {
+        font-size: 19px !important;
+    }
+
+    .swal2-html-container {
+        font-size: 14px !important;
+    }
+
+    .swal2-styled {
+        font-size: 14px !important;
+        padding: 10px 22px !important;
     }
 }
 
 @media (max-width: 480px) {
+    .header {
+        padding: 10px 12px;
+    }
+
+    .logo-img {
+        height: 44px;
+    }
+
+    /* Un badge por fila en pantallas muy pequeñas */
     .stat {
         flex: 1 1 100%;
-        /* 1 item per row on very small screens */
+        max-width: 100%;
+    }
+
+    .stat-profile {
+        flex: 1 1 100%;
     }
 
     .lesson-card {
-        padding: 20px;
-        width: 100%;
-        /* Ensure full width */
+        padding: 14px 12px;
+        border-radius: 14px;
+    }
+
+    .lesson-title {
+        font-size: 14px;
+    }
+
+    .module-badge {
+        font-size: 12px;
+        padding: 10px 18px;
+    }
+
+    .question-text {
+        font-size: 15px !important;
+    }
+
+    .option {
+        padding: 12px 14px;
+        font-size: 14px;
+    }
+
+    .options-grid {
+        grid-template-columns: 1fr;
     }
 
     .button {
@@ -2012,8 +2258,30 @@ h2 {
         justify-content: center;
     }
 
-    .options-grid {
-        grid-template-columns: 1fr;
+    .completion-title {
+        font-size: 20px;
+    }
+
+    .completion-points {
+        font-size: 19px;
+    }
+
+    .swal2-popup {
+        padding: 22px 16px 18px !important;
+        border-radius: 18px !important;
+    }
+
+    .swal2-title {
+        font-size: 17px !important;
+    }
+
+    .swal2-actions {
+        flex-direction: column;
+        gap: 8px !important;
+    }
+
+    .swal2-styled {
+        width: 100% !important;
     }
 }
 
@@ -2555,4 +2823,160 @@ h2 {
 .app-footer strong {
     color: #049FD9;
     font-weight: 600;
+}
+
+/* ============================================
+   NetLearn — SweetAlert2 Custom Theme
+   Aplica a todas las notificaciones del sistema
+   ============================================ */
+
+/* Backdrop con blur */
+.swal2-container.swal2-backdrop-show,
+.swal2-container.swal2-noanimation {
+    background: rgba(15, 23, 42, 0.55) !important;
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
+}
+
+/* Popup card */
+.swal2-popup {
+    border-radius: 24px !important;
+    font-family: 'Nunito', 'Inter', sans-serif !important;
+    padding: 36px 32px 28px !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+
+/* Título */
+.swal2-title {
+    font-family: 'Nunito', sans-serif !important;
+    font-size: 22px !important;
+    font-weight: 800 !important;
+    color: #1B3B5F !important;
+    letter-spacing: -0.3px !important;
+    line-height: 1.2 !important;
+    padding: 0 0 6px !important;
+}
+
+/* Texto de cuerpo */
+.swal2-html-container {
+    font-family: 'Inter', sans-serif !important;
+    font-size: 15px !important;
+    color: #475569 !important;
+    line-height: 1.65 !important;
+    margin: 4px 0 0 !important;
+}
+
+/* Contenedor de botones */
+.swal2-actions {
+    gap: 10px !important;
+    margin-top: 24px !important;
+    flex-wrap: wrap !important;
+}
+
+/* Todos los botones */
+.swal2-styled {
+    border-radius: 100px !important;
+    font-family: 'Nunito', sans-serif !important;
+    font-weight: 800 !important;
+    font-size: 15px !important;
+    padding: 11px 28px !important;
+    letter-spacing: 0.2px !important;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15), 0 6px 16px rgba(0, 0, 0, 0.1) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+    outline: none !important;
+}
+
+.swal2-styled:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15), 0 10px 22px rgba(0, 0, 0, 0.14) !important;
+}
+
+.swal2-styled:active {
+    transform: translateY(1px) !important;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15), 0 3px 8px rgba(0, 0, 0, 0.1) !important;
+}
+
+/* Input dentro del modal */
+.swal2-input {
+    border-radius: 14px !important;
+    border: 2px solid #e2e8f0 !important;
+    font-family: 'Inter', sans-serif !important;
+    font-size: 15px !important;
+    padding: 10px 16px !important;
+    box-shadow: none !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.swal2-input:focus {
+    border-color: #049FD9 !important;
+    box-shadow: 0 0 0 3px rgba(4, 159, 217, 0.18) !important;
+}
+
+/* Icono del modal */
+.swal2-icon {
+    width: 68px !important;
+    height: 68px !important;
+    margin: 0 auto 18px !important;
+    border-width: 3px !important;
+}
+
+/* Icono success — verde Duolingo */
+.swal2-icon.swal2-success {
+    border-color: #58CC02 !important;
+    color: #58CC02 !important;
+}
+.swal2-icon.swal2-success [class^='swal2-success-line'] {
+    background-color: #58CC02 !important;
+}
+.swal2-icon.swal2-success .swal2-success-ring {
+    border-color: rgba(88, 204, 2, 0.25) !important;
+}
+
+/* Icono error — rosa energía */
+.swal2-icon.swal2-error {
+    border-color: #FF4B82 !important;
+    color: #FF4B82 !important;
+}
+.swal2-icon.swal2-error [class^='swal2-x-mark-line'] {
+    background-color: #FF4B82 !important;
+}
+
+/* Icono warning — ámbar */
+.swal2-icon.swal2-warning {
+    border-color: #F59E0B !important;
+    color: #F59E0B !important;
+}
+
+/* Icono question / info — azul NetLearn */
+.swal2-icon.swal2-question,
+.swal2-icon.swal2-info {
+    border-color: #049FD9 !important;
+    color: #049FD9 !important;
+}
+
+/* --- Dark Mode --- */
+.dark-mode .swal2-popup {
+    background: #1e293b !important;
+    border: 1px solid rgba(100, 116, 139, 0.2) !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+}
+
+.dark-mode .swal2-title {
+    color: #f1f5f9 !important;
+}
+
+.dark-mode .swal2-html-container {
+    color: #94a3b8 !important;
+}
+
+.dark-mode .swal2-input {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+    color: #f1f5f9 !important;
+}
+
+.dark-mode .swal2-input:focus {
+    border-color: #049FD9 !important;
+    box-shadow: 0 0 0 3px rgba(4, 159, 217, 0.2) !important;
 }

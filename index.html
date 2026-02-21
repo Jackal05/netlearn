@@ -215,6 +215,25 @@
                             <div class="stat-value" id="total-points" aria-live="polite">0</div>
                         </div>
                     </div>
+                    <div class="stat stat-nodes" role="status" aria-label="Nodos disponibles">
+                        <div class="duo-stat-icon-container stat-icon">
+                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
+                                <!-- Base violeta oscuro (sombra 3D) -->
+                                <polygon points="50,95 85,75 85,35 50,15 15,35 15,75" fill="#2D0060"></polygon>
+                                <!-- Cara frontal cian neón -->
+                                <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                                <!-- Circuitos azul marino oscuro -->
+                                <circle cx="50" cy="50" r="6" fill="#0D1B2A"></circle>
+                                <circle cx="30" cy="40" r="4" fill="#0D1B2A"></circle>
+                                <circle cx="70" cy="40" r="4" fill="#0D1B2A"></circle>
+                                <circle cx="50" cy="75" r="4" fill="#0D1B2A"></circle>
+                                <path d="M30 40 L50 50 L70 40 M50 50 L50 75" stroke="#0D1B2A" stroke-width="3" fill="none"></path>
+                            </svg>
+                        </div>
+                        <div class="stat-content">
+                            <div class="stat-value" id="nodes-display" aria-live="polite">500</div>
+                        </div>
+                    </div>
                     <div class="stat stat-streak" role="status" aria-label="Racha de días">
                         <div class="duo-stat-icon-container stat-icon">
                             <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
@@ -249,8 +268,7 @@
                         </div>
                         <div class="stat-content">
                             <div class="stat-value" id="energy-display" aria-live="assertive">5</div>
-                            <div id="energy-timer" class="stat-timer" style="display: none;">
-                            </div>
+                            <div id="energy-timer" class="stat-timer" style="display: none;"></div>
                         </div>
                     </div>
                     <div class="stat stat-lessons" role="status" aria-label="Lecciones completadas">
@@ -346,6 +364,7 @@
                         <div class="completion-icon"><i class="fas fa-trophy"></i></div>
                         <div class="completion-title">¡Lección completada!</div>
                         <div class="completion-points">+<span id="lesson-points">0</span> puntos</div>
+                        <div class="completion-nodes">+<span id="lesson-nodes-earned">50</span> <span class="completion-nodes-label">Nodos</span></div>
 
                         <div class="completion-stats"
                             style="display: flex; gap: 20px; justify-content: center; margin: 20px 0;">

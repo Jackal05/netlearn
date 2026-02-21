@@ -795,11 +795,24 @@ function loadLives() {
 
 function updateStatsDisplay() {
     const stats = DB.getStats();
+    
+    // Inicializar nodos si no existen (para usuarios antiguos)
+    if (stats.nodes === undefined) {
+        stats.nodes = 500;
+        DB.save();
+    }
+    
     const completed = DB.data.progress.completedLessons.length;
 
     document.getElementById('total-points').textContent = stats.points;
+    
+    const nodesDisplay = document.getElementById('nodes-display');
+    if (nodesDisplay) {
+        nodesDisplay.textContent = stats.nodes;
+    }
+    
     document.getElementById('streak').textContent = stats.streak;
-    document.getElementById('energy-display').textContent = stats.lives; // Still reads from stats.lives under the hood
+    document.getElementById('energy-display').textContent = stats.lives;
     document.getElementById('completed-lessons').textContent = completed;
 
     // Actualizar estilo premium del contenedor de energía en dashboard
@@ -898,9 +911,9 @@ function checkLifeRegeneration() {
             if (timeLeft > 0) {
                 const minutes = Math.floor(timeLeft / 60000);
                 const seconds = Math.floor((timeLeft % 60000) / 1000);
-                timerElement.innerHTML = `<i class="fas fa-hourglass-half timer-icon"></i> ${minutes}:${seconds.toString().padStart(2, '0')}`;
+                timerElement.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
             } else {
-                timerElement.innerHTML = `<i class="fas fa-hourglass-half timer-icon"></i> 0:00`;
+                timerElement.textContent = `0:00`;
             }
         }
 
@@ -1033,6 +1046,22 @@ function renderLessonList() {
         roadmapItem.appendChild(card);
 
         container.appendChild(roadmapItem);
+    });
+
+    // --- IntersectionObserver para animaciones al scroll ---
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('is-visible');
+                observer.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.15 });
+
+    // Observar todos los items y badges con stagger
+    container.querySelectorAll('.roadmap-item, .module-badge-container').forEach((el, i) => {
+        el.style.transitionDelay = `${i * 0.06}s`;
+        observer.observe(el);
     });
 }
 
@@ -1466,15 +1495,52 @@ function checkAnswer() {
 
         if (DB.getLives() <= 0) {
             setTimeout(() => {
+                const currentNodes = DB.getStats().nodes || 0;
+                const RECHARGE_COST = 100;
+                const canAfford = currentNodes >= RECHARGE_COST;
+
                 Swal.fire({
                     title: '¡Te quedaste sin energía!',
-                    text: 'Vuelve más tarde para recuperar energías 💔',
+                    html: `
+                        <p style="margin-bottom:16px;">Vuelve más tarde para recuperar energías 💔</p>
+                        <div style="background:#f1f5f9;border-radius:12px;padding:14px;margin-bottom:4px;">
+                            <div style="font-weight:700;margin-bottom:6px;">⚡ Recarga instantánea</div>
+                            <div style="font-size:13px;color:#64748b;">Restaura todas las energías</div>
+                            <div style="margin-top:8px;font-weight:800;letter-spacing:1px;">100 <span style="color:#00C8FF;">Nodos</span> → +5 ⚡</div>
+                            <div style="margin-top:4px;font-size:13px;color:${canAfford ? '#10b981' : '#ef4444'}">
+                                Tu saldo: <b>${currentNodes} Nodos</b> ${canAfford ? '✔' : '(saldo insuficiente)'}
+                            </div>
+                        </div>`,
                     icon: 'error',
+                    showDenyButton: canAfford,
                     confirmButtonText: 'Volver al inicio',
-                    confirmButtonColor: '#049FD9',
+                    confirmButtonColor: '#64748b',
+                    denyButtonText: '⚡ Recargar (100 Nodos)',
+                    denyButtonColor: '#00C8FF',
                     allowOutsideClick: false
-                }).then(() => {
-                    returnToLessons();
+                }).then((result) => {
+                    if (result.isDenied) {
+                        // Gastar nodos y recargar energía
+                        const spend = DB.spendNodes(RECHARGE_COST);
+                        if (spend.success) {
+                            // Rellenar todas las vidas
+                            while (DB.getLives() < 5) {
+                                DB.regenerateLife();
+                            }
+                            updateStatsDisplay();
+                            Swal.fire({
+                                title: '¡Energía recargada!',
+                                html: `<p>⚡ Tienes 5 energías de nuevo.</p><p style="color:#00C8FF;">Te quedan <b>${spend.remaining} Nodos</b>.</p>`,
+                                icon: 'success',
+                                confirmButtonText: 'Continuar',
+                                confirmButtonColor: '#00C8FF',
+                                timer: 2500,
+                                timerProgressBar: true
+                            });
+                        }
+                    } else {
+                        returnToLessons();
+                    }
                 });
             }, 1000); // Give time to see feedback
             return;
@@ -1516,12 +1582,17 @@ function completeLesson() {
 
     // Save Data
     DB.addPoints(currentLessonPoints);
+    const NODES_PER_LESSON = 50;
+    DB.addNodes(NODES_PER_LESSON);
     DB.completeLesson(currentActiveLesson.id);
     DB.updateStreak();
 
     // Update UI
     const pointsDisplay = document.getElementById('lesson-points'); // Check ID
     if (pointsDisplay) pointsDisplay.textContent = currentLessonPoints;
+
+    const nodesEarnedDisplay = document.getElementById('lesson-nodes-earned');
+    if (nodesEarnedDisplay) nodesEarnedDisplay.textContent = NODES_PER_LESSON;
 
     // Calculate Stats
     const endTime = Date.now();
