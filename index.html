@@ -308,21 +308,25 @@
                 <!-- Profile View -->
                 <div id="profile-view" style="display: none; text-align: center;">
                     <h2 style="margin-bottom: 10px;">Tu Perfil</h2>
-                    <div style="font-size: 80px; color: #1B3B5F; margin-bottom: 20px;">
+                    <div style="font-size: 80px; color: var(--heading-color); margin-bottom: 20px;">
                         <i class="fas fa-user-circle"></i>
                     </div>
-                    <h3 id="profile-name" style="font-size: 32px; color: #1B3B5F; margin-bottom: 30px;">Usuario</h3>
+                    <h3 id="profile-name" style="font-size: 32px; color: var(--heading-color); margin-bottom: 30px;">
+                        Usuario</h3>
 
-                    <div class="profile-stats">
+                    <div class="profile-stats"
+                        style="display: flex; gap: 20px; justify-content: center; margin-bottom: 30px; flex-wrap: wrap;">
                         <!-- Stats will be cloned here or just summarized -->
-                        <div class="stat" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <div class="stat"
+                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
                             <i class="fas fa-star stat-icon" style="color: #FFD700;"></i>
                             <div class="stat-content">
                                 <div class="stat-value" id="profile-points">0</div>
                                 <div class="stat-label">Puntos Totales</div>
                             </div>
                         </div>
-                        <div class="stat" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                        <div class="stat"
+                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
                             <i class="fas fa-check-circle stat-icon" style="color: #4ADE80;"></i>
                             <div class="stat-content">
                                 <div class="stat-value" id="profile-lessons">0</div>

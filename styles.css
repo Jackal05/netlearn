@@ -21,18 +21,19 @@
 }
 
 .dark-mode {
-    /* Dark Theme */
+    /* Deep Dark Theme (Refined) */
     --bg-gradient-start: #0f172a;
     --bg-gradient-end: #1e293b;
-    --text-color: #f1f5f9;
-    --text-muted: #94a3b8;
-    --card-bg: #1e293b;
-    --card-border: #334155;
+    --text-color: #f8fafc;
+    --text-muted: #cbd5e1;
+    --card-bg: rgba(30, 41, 59, 0.7);
+    /* Translucent for glassmorphism */
+    --card-border: rgba(255, 255, 255, 0.1);
     --card-shadow: rgba(0, 0, 0, 0.4);
-    --input-bg: #334155;
+    --input-bg: rgba(30, 41, 59, 0.9);
     --input-border: #475569;
-    --input-text: #f1f5f9;
-    --heading-color: #f1f5f9;
+    --input-text: #f8fafc;
+    --heading-color: #f8fafc;
 }
 
 body {
@@ -54,17 +55,21 @@ body {
 }
 
 .header {
-    background: white;
-    /* Reverted to white */
+    background: rgba(255, 255, 255, 0.85);
+    /* Glassmorphism light */
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 15px;
     padding: 20px 30px;
     margin-bottom: 20px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
     display: flex;
     justify-content: space-between;
-    /* Restored */
     align-items: center;
-    position: relative;
+    position: sticky;
+    top: 20px;
+    z-index: 100;
 }
 
 /* Dark mode override for header */
@@ -225,9 +230,12 @@ body {
 
 .main-content {
     background: var(--card-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--card-border);
     border-radius: 15px;
     padding: 40px;
-    box-shadow: 0 4px 6px var(--card-shadow);
+    box-shadow: 0 8px 32px var(--card-shadow);
     min-height: 500px;
 }
 
@@ -245,9 +253,10 @@ body {
     left: 50%;
     top: 0;
     bottom: 0;
-    width: 4px;
-    /* Thicker line */
-    background: linear-gradient(180deg, #0052CC 0%, #00D4FF 100%);
+    width: 6px;
+    /* Hacemos la ruta un poco más ancha */
+    background: linear-gradient(180deg, rgba(4, 159, 217, 0.4) 0%, rgba(30, 58, 138, 0.4) 100%);
+    border-radius: 10px;
     transform: translateX(-50%);
     z-index: 0;
 }
@@ -308,9 +317,17 @@ body {
     justify-content: center;
     font-size: 32px;
     z-index: 2;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-    transition: all 0.3s ease;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2), 0 10px 20px rgba(0, 0, 0, 0.3);
+    /* Botón 3D grueso */
+    transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     border: 5px solid var(--card-bg);
+}
+
+.lesson-node:not(.locked):hover {
+    transform: translateX(-50%) translateY(4px);
+    /* Se hunde ligeramente */
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2), 0 5px 10px rgba(0, 0, 0, 0.3);
+    /* Reduce sombra al presionar */
 }
 
 /* Colores de nodos por módulo */
@@ -344,8 +361,9 @@ body {
     position: absolute;
     top: 50%;
     width: 50px;
-    height: 4px;
-    background: linear-gradient(90deg, rgba(4, 159, 217, 0.15) 0%, rgba(224, 224, 224, 0.5) 100%);
+    height: 6px;
+    background: linear-gradient(90deg, rgba(4, 159, 217, 0.2) 0%, rgba(224, 224, 224, 0.6) 100%);
+    border-radius: 4px;
     z-index: 1;
 }
 
@@ -366,21 +384,17 @@ body {
 /* Tarjeta de lección */
 .lesson-card {
     background: var(--card-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-radius: 20px;
     padding: 28px;
     cursor: pointer;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    border: 3px solid transparent;
-    box-shadow: 0 8px 24px var(--card-shadow);
+    border: 1px solid var(--card-border);
     width: 380px;
-    box-shadow: 0 4px 15px var(--card-shadow);
-    /* Softer shadow */
+    box-shadow: 0 8px 24px var(--card-shadow);
     position: relative;
     z-index: 1;
-    border: 2px solid transparent;
-    /* Prepared for hover border */
-    transition: all 0.3s ease;
-    cursor: pointer;
     color: var(--text-color);
 }
 
@@ -480,7 +494,8 @@ body {
 .module-badge-container {
     position: relative;
     z-index: 1;
-    background: var(--card-bg);
+    background: transparent;
+    /* Changed from var(--card-bg) to avoid the transparent box issue */
     padding: 20px 0;
     margin: 30px auto;
     width: fit-content;
@@ -600,7 +615,7 @@ body {
     border-radius: 12px;
     padding: 18px 24px;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     font-size: 16px;
     color: var(--input-text);
 }
@@ -608,6 +623,12 @@ body {
 .option:hover {
     border-color: #049FD9;
     background: #e0f2fe;
+    transform: translateY(-2px);
+}
+
+.option:active {
+    transform: scale(0.98);
+    /* Micro-interacción de hundimiento */
 }
 
 .option.selected {
@@ -632,8 +653,9 @@ body {
 
 /* Botones y Elementos de Interacción */
 .button {
-    background: #FF5A7E;
-    /* Coral-pink */
+    background: linear-gradient(135deg, #FF5A7E 0%, #E11D48 100%);
+    /* Gradiente dinámico */
+    background-size: 200% auto;
     color: white;
     padding: 12px 24px;
     border: none;
@@ -641,14 +663,21 @@ body {
     font-size: 16px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     box-shadow: 0 4px 6px rgba(255, 90, 126, 0.3);
 }
 
 .button:hover {
-    background: #FF335F;
+    background-position: right center;
+    /* Animar gradiente */
     transform: translateY(-2px);
     box-shadow: 0 6px 12px rgba(255, 90, 126, 0.4);
+}
+
+.button:active {
+    transform: scale(0.96);
+    /* Hundimiento al presionar */
+    box-shadow: 0 2px 4px rgba(255, 90, 126, 0.2);
 }
 
 .button:disabled {
