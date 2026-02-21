@@ -799,67 +799,85 @@ function updateStatsDisplay() {
 
     document.getElementById('total-points').textContent = stats.points;
     document.getElementById('streak').textContent = stats.streak;
-    document.getElementById('lives-display').textContent = stats.lives;
+    document.getElementById('energy-display').textContent = stats.lives; // Still reads from stats.lives under the hood
     document.getElementById('completed-lessons').textContent = completed;
 
-    // Actualizar los corazones visuales en la lección si existe el contenedor
-    renderLessonHearts(stats.lives);
+    // Actualizar estilo premium del contenedor de energía en dashboard
+    const energyContainer = document.querySelector('.stat-energy');
+    if (energyContainer) {
+        const currentMaxLives = typeof MAX_LIVES !== 'undefined' ? MAX_LIVES : 5;
+        if (stats.lives >= currentMaxLives) {
+            energyContainer.classList.add('full-energy');
+        } else {
+            energyContainer.classList.remove('full-energy');
+        }
+    }
+
+    // Actualizar las baterías visuales en la lección si existe el contenedor
+    renderLessonEnergy(stats.lives);
 }
 
-// Renderiza los corazones individuales en la vista de lección
-function renderLessonHearts(lives) {
-    const container = document.getElementById('lesson-lives-container');
+// Renderiza las baterías individuales en la vista de lección
+function renderLessonEnergy(lives) {
+    const container = document.getElementById('lesson-energy-container');
     if (!container) return;
 
     const MAX_LIVES = 5;
     container.innerHTML = '';
 
+    const duoSvgTemplate = `
+        <svg class="duo-energy-svg" viewBox="0 0 100 100" aria-hidden="true" width="100%" height="100%">
+            <rect class="duo-bg" x="10" y="25" width="70" height="50" rx="12"></rect>
+            <path class="duo-cap" d="M80 40 Q 86 40 86 45 L86 55 Q 86 60 80 60" fill="none" stroke-linecap="round"></path>
+            <path class="duo-bolt" d="M45 35 L35 50 L48 50 L42 65 L60 45 L45 45 Z" fill="#FFFFFF"></path>
+            <path class="duo-highlight" d="M14 38 L76 38" stroke-linecap="round"></path>
+        </svg>
+    `;
+
     for (let i = 0; i < MAX_LIVES; i++) {
-        const heart = document.createElement('i');
-        heart.className = 'fas fa-heart lesson-heart';
-        heart.setAttribute('data-heart-index', i);
+        const energyUnit = document.createElement('div');
+        energyUnit.setAttribute('data-energy-index', i);
+        energyUnit.innerHTML = duoSvgTemplate;
 
         if (i < lives) {
-            heart.classList.add('heart-active');
+            energyUnit.className = 'lesson-energy energy-active';
         } else {
-            heart.classList.add('heart-lost');
+            energyUnit.className = 'lesson-energy energy-lost';
         }
 
-        container.appendChild(heart);
+        container.appendChild(energyUnit);
     }
 }
 
-// Anima la desaparición de un corazón cuando se pierde una vida
-function animateHeartLoss(lostHeartIndex) {
-    const container = document.getElementById('lesson-lives-container');
+// Anima la desaparición de una batería cuando se pierde energía
+function animateEnergyLoss(lostEnergyIndex) {
+    const container = document.getElementById('lesson-energy-container');
     if (!container) return;
 
-    const hearts = container.querySelectorAll('.lesson-heart');
-    if (hearts[lostHeartIndex]) {
-        const heart = hearts[lostHeartIndex];
-        heart.classList.add('heart-disappear');
+    const energyUnits = container.querySelectorAll('.lesson-energy');
+    if (energyUnits[lostEnergyIndex]) {
+        const unit = energyUnits[lostEnergyIndex];
+        unit.classList.add('energy-disappear');
 
         setTimeout(() => {
-            heart.classList.remove('heart-active');
-            heart.classList.add('heart-lost');
-            heart.classList.remove('heart-disappear');
+            unit.className = 'lesson-energy energy-lost';
+            unit.classList.remove('energy-disappear');
         }, 500);
     }
 }
 
-// Anima la aparición de un corazón cuando se regenera una vida
-function animateHeartGain(gainedHeartIndex) {
-    const container = document.getElementById('lesson-lives-container');
+// Anima la aparición de una batería cuando se regenera energía
+function animateEnergyGain(gainedEnergyIndex) {
+    const container = document.getElementById('lesson-energy-container');
     if (!container) return;
 
-    const hearts = container.querySelectorAll('.lesson-heart');
-    if (hearts[gainedHeartIndex]) {
-        const heart = hearts[gainedHeartIndex];
-        heart.classList.remove('heart-lost');
-        heart.classList.add('heart-active', 'heart-appear');
+    const energyUnits = container.querySelectorAll('.lesson-energy');
+    if (energyUnits[gainedEnergyIndex]) {
+        const unit = energyUnits[gainedEnergyIndex];
+        unit.className = 'lesson-energy energy-active energy-appear';
 
         setTimeout(() => {
-            heart.classList.remove('heart-appear');
+            unit.classList.remove('energy-appear');
         }, 600);
     }
 }
@@ -868,7 +886,7 @@ function animateHeartGain(gainedHeartIndex) {
 
 function checkLifeRegeneration() {
     const stats = DB.getStats();
-    const timerElement = document.getElementById('lives-timer');
+    const timerElement = document.getElementById('energy-timer');
 
     if (stats.lives < MAX_LIVES && stats.nextLifeRegen) {
         const now = Date.now();
@@ -876,13 +894,13 @@ function checkLifeRegeneration() {
 
         // Show timer
         if (timerElement) {
-            timerElement.style.display = 'block';
+            timerElement.style.display = 'inline-flex';
             if (timeLeft > 0) {
                 const minutes = Math.floor(timeLeft / 60000);
                 const seconds = Math.floor((timeLeft % 60000) / 1000);
-                timerElement.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                timerElement.innerHTML = `<i class="fas fa-hourglass-half timer-icon"></i> ${minutes}:${seconds.toString().padStart(2, '0')}`;
             } else {
-                timerElement.textContent = "0:00";
+                timerElement.innerHTML = `<i class="fas fa-hourglass-half timer-icon"></i> 0:00`;
             }
         }
 
@@ -890,17 +908,17 @@ function checkLifeRegeneration() {
             const previousLives = stats.lives;
             DB.regenerateLife();
 
-            // Animar la aparición del corazón regenerado
-            animateHeartGain(previousLives);
+            // Animar la aparición de la matriz de energía regenerada
+            animateEnergyGain(previousLives);
 
             updateStatsDisplay();
 
             // Notificación visual sutil de regeneración en dashboard
-            const livesDisplay = document.getElementById('lives-display');
+            const energyDisplay = document.getElementById('energy-display');
 
-            if (livesDisplay && previousLives < DB.getStats().lives) {
-                livesDisplay.classList.add('life-regen-pulse');
-                setTimeout(() => livesDisplay.classList.remove('life-regen-pulse'), 1000);
+            if (energyDisplay && previousLives < DB.getStats().lives) {
+                energyDisplay.classList.add('life-regen-pulse');
+                setTimeout(() => energyDisplay.classList.remove('life-regen-pulse'), 1000);
             }
         }
     } else {
@@ -1449,7 +1467,7 @@ function checkAnswer() {
         if (DB.getLives() <= 0) {
             setTimeout(() => {
                 Swal.fire({
-                    title: '¡Te quedaste sin vidas!',
+                    title: '¡Te quedaste sin energía!',
                     text: 'Vuelve más tarde para recuperar energías 💔',
                     icon: 'error',
                     confirmButtonText: 'Volver al inicio',
@@ -1540,83 +1558,23 @@ function initTheme() {
     // Apply saved or system preference
     if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
         document.body.classList.add('dark-mode');
-        // Icon will be updated by init if exists, or manually below
     }
-
-    // Initial icon state
-    updateThemeIcon(document.body.classList.contains('dark-mode'));
 
     if (themeToggle) {
+        // Set initial aria-label
+        const isDark = document.body.classList.contains('dark-mode');
+        themeToggle.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+
         themeToggle.addEventListener('click', () => {
             document.body.classList.toggle('dark-mode');
-            const isDark = document.body.classList.contains('dark-mode');
+            const isDarkNow = document.body.classList.contains('dark-mode');
 
             // Save preference
-            localStorage.setItem('theme', isDark ? 'dark' : 'light');
-            updateThemeIcon(isDark);
+            localStorage.setItem('theme', isDarkNow ? 'dark' : 'light');
+            themeToggle.setAttribute('aria-label', isDarkNow ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
         });
-    }
-}
-
-function updateThemeIcon(isDark) {
-    const icon = document.querySelector('#theme-toggle i');
-    if (icon) {
-        icon.className = isDark ? 'fas fa-sun stat-icon' : 'fas fa-moon stat-icon';
-        const toggle = document.getElementById('theme-toggle');
-        if (toggle) toggle.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
-
-        // Optional: Change icon color for sun
-        if (isDark) icon.style.color = '#F59E0B'; // Sunflower yellow
-        else icon.style.color = ''; // Reset to default (dark blue/black)
-    }
-}
-
-// Initialize theme on load
-// Initialize theme on load
-document.addEventListener('DOMContentLoaded', initTheme);
-
-// --- Theme Management ---
-
-function initTheme() {
-    const themeToggle = document.getElementById('theme-toggle');
-    const savedTheme = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-    // Apply saved or system preference
-    if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
-        document.body.classList.add('dark-mode');
-        // Icon will be updated by init if exists, or manually below
-    }
-
-    // Initial icon state
-    updateThemeIcon(document.body.classList.contains('dark-mode'));
-
-    if (themeToggle) {
-        themeToggle.addEventListener('click', () => {
-            document.body.classList.toggle('dark-mode');
-            const isDark = document.body.classList.contains('dark-mode');
-
-            // Save preference
-            localStorage.setItem('theme', isDark ? 'dark' : 'light');
-            updateThemeIcon(isDark);
-        });
-    }
-}
-
-function updateThemeIcon(isDark) {
-    const icon = document.querySelector('#theme-toggle i');
-    if (icon) {
-        icon.className = isDark ? 'fas fa-sun stat-icon' : 'fas fa-moon stat-icon';
-        const toggle = document.getElementById('theme-toggle');
-        if (toggle) toggle.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
-
-        // Optional: Change icon color for sun
-        if (isDark) icon.style.color = '#F59E0B'; // Sunflower yellow
-        else icon.style.color = ''; // Reset to default (dark blue/black)
     }
 }
 
 // Initialize theme on load
 document.addEventListener('DOMContentLoaded', initTheme);
-
-

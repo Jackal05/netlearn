@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Poppins:wght@400;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Nunito:wght@400;600;700;800;900&display=swap"
         rel="stylesheet">
 
     <!-- Favicon -->
@@ -199,51 +199,112 @@
                 <div class="logo">
                     <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn Logo" class="logo-img">
                 </div>
-                <button id="theme-toggle" class="stat" aria-label="Alternar modo oscuro">
-                    <i class="fas fa-moon stat-icon"></i>
-                </button>
+
                 <div class="stats" role="navigation" aria-label="Estadísticas del usuario">
                     <div class="stat stat-points" role="status" aria-label="Puntos totales">
-                        <i class="fas fa-star stat-icon" aria-hidden="true"></i>
+                        <div class="duo-stat-icon-container stat-icon">
+                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
+                                <!-- Moneda/Estrella amarilla 3D -->
+                                <circle cx="50" cy="55" r="40" fill="#E5A100"></circle>
+                                <circle cx="50" cy="50" r="40" fill="#FFD700"></circle>
+                                <path d="M50 22 L58 40 L78 40 L62 52 L68 70 L50 58 L32 70 L38 52 L22 40 L42 40 Z"
+                                    fill="#FFFBEB"></path>
+                            </svg>
+                        </div>
                         <div class="stat-content">
                             <div class="stat-value" id="total-points" aria-live="polite">0</div>
-                            <div class="stat-label">Puntos</div>
                         </div>
                     </div>
                     <div class="stat stat-streak" role="status" aria-label="Racha de días">
-                        <i class="fas fa-fire stat-icon" aria-hidden="true"></i>
+                        <div class="duo-stat-icon-container stat-icon">
+                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
+                                <!-- Fuego naranja 3D -->
+                                <path
+                                    d="M50 95 C 20 95 20 60 20 50 C 20 20 50 5 50 5 C 50 5 80 20 80 50 C 80 60 80 95 50 95 Z"
+                                    fill="#D95F0E"></path>
+                                <path
+                                    d="M50 90 C 25 90 25 60 25 50 C 25 25 50 10 50 10 C 50 10 75 25 75 50 C 75 60 75 90 50 90 Z"
+                                    fill="#FF9600"></path>
+                                <path
+                                    d="M50 85 C 35 85 35 65 35 60 C 35 45 50 30 50 30 C 50 30 65 45 65 60 C 65 65 65 85 50 85 Z"
+                                    fill="#FFD700"></path>
+                            </svg>
+                        </div>
                         <div class="stat-content">
                             <div class="stat-value" id="streak" aria-live="polite">0</div>
-                            <div class="stat-label">Racha</div>
                         </div>
                     </div>
-                    <!-- Añadido contador de vidas -->
-                    <div class="stat stat-lives" role="status" aria-label="Vidas disponibles">
-                        <i class="fas fa-heart stat-icon" aria-hidden="true"></i>
+                    <!-- Añadido contador de Energía (Batería) -->
+                    <div class="stat stat-energy" role="status" aria-label="Energía disponible">
+                        <div class="duo-energy-icon-container stat-icon">
+                            <svg class="duo-energy-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
+                                <rect x="10" y="25" width="70" height="50" rx="12" fill="#FF4B82" stroke="#D9205A"
+                                    stroke-width="4"></rect>
+                                <path d="M80 40 Q 86 40 86 45 L86 55 Q 86 60 80 60" fill="none" stroke="#D9205A"
+                                    stroke-width="6" stroke-linecap="round"></path>
+                                <path d="M45 35 L35 50 L48 50 L42 65 L60 45 L45 45 Z" fill="#FFFFFF"></path>
+                                <path d="M14 38 L76 38" stroke="rgba(255,255,255,0.4)" stroke-width="4"
+                                    stroke-linecap="round"></path>
+                            </svg>
+                        </div>
                         <div class="stat-content">
-                            <div class="stat-value" id="lives-display" aria-live="assertive">5</div>
-                            <div class="stat-label">Vidas</div>
-                            <div id="lives-timer" class="stat-timer"
-                                style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: none;">
+                            <div class="stat-value" id="energy-display" aria-live="assertive">5</div>
+                            <div id="energy-timer" class="stat-timer" style="display: none;">
                             </div>
                         </div>
                     </div>
                     <div class="stat stat-lessons" role="status" aria-label="Lecciones completadas">
-                        <i class="fas fa-check-circle stat-icon" aria-hidden="true"></i>
+                        <div class="duo-stat-icon-container stat-icon">
+                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
+                                <!-- Marca de verificación (Check) verde 3D -->
+                                <circle cx="50" cy="55" r="40" fill="#4BAE00"></circle>
+                                <circle cx="50" cy="50" r="40" fill="#58CC02"></circle>
+                                <path d="M30 50 L45 65 L70 35" fill="none" stroke="#FFFFFF" stroke-width="12"
+                                    stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg>
+                        </div>
                         <div class="stat-content">
                             <div class="stat-value" id="completed-lessons">0</div>
-                            <div class="stat-label">Lecciones</div>
                         </div>
                     </div>
                     <!-- Profile Button -->
                     <div class="stat stat-profile" onclick="toggleProfile()" style="cursor: pointer;" role="button"
                         tabindex="0" aria-label="Menú de perfil" onkeypress="if(event.key==='Enter')toggleProfile()">
-                        <i class="fas fa-user-circle stat-icon" aria-hidden="true"></i>
+                        <div class="duo-stat-icon-container stat-icon">
+                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
+                                <!-- Avatar azul 3D -->
+                                <circle cx="50" cy="55" r="40" fill="#1899D6"></circle>
+                                <circle cx="50" cy="50" r="40" fill="#1CB0F6"></circle>
+                                <circle cx="50" cy="40" r="15" fill="#FFFFFF"></circle>
+                                <path d="M25 75 Q 50 50 75 75" fill="none" stroke="#FFFFFF" stroke-width="12"
+                                    stroke-linecap="round"></path>
+                            </svg>
+                        </div>
                         <div class="stat-content">
-                            <div class="stat-value" style="font-size: 14px; text-transform: capitalize;"
+                            <div class="stat-value" style="font-size: 16px; text-transform: capitalize;"
                                 id="header-username">Perfil</div>
                         </div>
                     </div>
+                    <button id="theme-toggle" class="theme-toggle-animated" aria-label="Cambiar tema"
+                        title="Modo Claro / Oscuro">
+                        <svg class="sun-and-moon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+                            <mask class="moon" id="moon-mask">
+                                <rect x="0" y="0" width="100%" height="100%" fill="white" />
+                                <circle cx="24" cy="10" r="6" fill="black" />
+                            </mask>
+                            <circle class="sun" cx="12" cy="12" r="6" mask="url(#moon-mask)" fill="currentColor" />
+                            <g class="sun-beams" stroke="currentColor" stroke-width="2px">
+                                <line x1="12" y1="1" x2="12" y2="3" />
+                                <line x1="12" y1="21" x2="12" y2="23" />
+                                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                                <line x1="1" y1="12" x2="3" y2="12" />
+                                <line x1="21" y1="12" x2="23" y2="12" />
+                                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                            </g>
+                        </svg>
+                    </button>
                 </div>
             </div>
 
@@ -259,11 +320,11 @@
                     <div class="lesson-header-nav">
                         <div class="lesson-title-nav" id="lesson-title-nav"></div>
 
-                        <!-- Grupo de controles: corazones + botón salir -->
+                        <!-- Grupo de controles: energía + botón salir -->
                         <div class="lesson-controls-group">
-                            <div class="lesson-lives-counter" id="lesson-lives-container" aria-live="assertive"
-                                aria-label="Vidas restantes">
-                                <!-- Los corazones se generan dinámicamente -->
+                            <div class="lesson-energy-counter" id="lesson-energy-container" aria-live="assertive"
+                                aria-label="Energía restante">
+                                <!-- Las baterías se generan dinámicamente -->
                             </div>
 
                             <button class="exit-button" onclick="exitLesson()" title="Salir de la lección"
