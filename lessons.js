@@ -663,6 +663,7 @@ const lessons = [
         description: "Amenazas comunes, Firewall y NAT",
         module: "Módulo 3: Seguridad",
         locked: true,
+        requiresPro: true,
         exercises: [
             {
                 type: "theory",
@@ -721,6 +722,7 @@ const lessons = [
         description: "Redes privadas virtuales y protocolos VPN",
         module: "Módulo 3: Seguridad",
         locked: true,
+        requiresPro: true,
         exercises: [
             {
                 type: "theory",
@@ -779,6 +781,7 @@ const lessons = [
         description: "Cifrado simétrico, asimétrico y hashing",
         module: "Módulo 3: Seguridad",
         locked: true,
+        requiresPro: true,
         exercises: [
             {
                 type: "theory",
@@ -842,6 +845,7 @@ const lessons = [
         description: "El futuro del direccionamiento IP",
         module: "Módulo 4: Avanzado",
         locked: true,
+        requiresPro: true,
         exercises: [
             {
                 type: "theory",
@@ -901,6 +905,7 @@ const lessons = [
         description: "Redes virtuales y segmentación lógica",
         module: "Módulo 4: Avanzado",
         locked: true,
+        requiresPro: true,
         exercises: [
             {
                 type: "theory",
@@ -960,6 +965,7 @@ const lessons = [
         description: "Priorización de tráfico en redes",
         module: "Módulo 4: Avanzado",
         locked: true,
+        requiresPro: true,
         exercises: [
             {
                 type: "theory",
@@ -1020,6 +1026,7 @@ const lessons = [
         description: "WiFi, estándares y seguridad inalámbrica",
         module: "Módulo 4: Avanzado",
         locked: true,
+        requiresPro: true,
         exercises: [
             {
                 type: "theory",

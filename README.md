@@ -118,7 +118,26 @@ NetLearn es una aplicación web educativa interactiva que transforma el aprendiz
 - **shake**: Para errores y pérdida de vida
 - **lifeRegenPulse**: Para regeneración de vida con efecto de brillo verde
 
-### Versión 1.2 - Modo Oscuro y Robustez (Actual)
+### Versión 1.3 - Monetización, Perfil y Estabilidad (Actual)
+
+#### 💎 Sistema de Suscripción Pro
+- **Modal Premium**: Nuevo diseño de modal de ventas con glassmorphism, animaciones de corona flotante y gradientes dorados.
+- **Planes de Precios**: Opciones Mensual, Semestral y Anual con cálculo de descuentos visuales.
+- **Checkout Integrado**: Formulario de pago simulado con validación de métodos de pago y código promocional.
+- **Gestión de Suscripción**: Opción para cancelar la suscripción Pro directamente desde el perfil del usuario.
+- **UI Premium**: Badges dorados, tarjetas de lecciones bloqueadas con efecto "shimmer" y nodos de roadmap exclusivos para usuarios Pro.
+
+#### 👤 Gestión de Perfil Avanzada
+- **Edición de Perfil**: Nueva funcionalidad para modificar el Nombre y Correo Electrónico desde el dashboard.
+- **Sincronización Segura**: Lógica de base de datos (`updateUserProfile`) reescrita para prevenir duplicación de cuentas o pérdida de progreso al cambiar el correo electrónico.
+- **Rediseño Móvil**: La vista de perfil fue completamente reestructurada para dispositivos móviles, utilizando tarjetas de estadísticas de ancho completo y botones apilados para mejor usabilidad táctil.
+
+#### 🐛 Correcciones Críticas y Estabilidad
+- **Bug de Login Resuelto**: Solucionado un error de sintaxis crítico (template literal no escapado) que bloqueaba el inicio de sesión.
+- **Bug de Base de Datos (Crash)**: Añadidas validaciones de seguridad en `db.js` para evitar caídas del sistema (`Cannot read properties of null`) al interactuar con cuentas antiguas sin correo electrónico registrado.
+- **Consistencia Visual**: Corregido el renderizado del borde de los nodos de lección en el modo oscuro para eliminar el aspecto opaco.
+
+### Versión 1.2 - Modo Oscuro y Robustez
 
 #### 🌙 Modo Oscuro Nativo
 - **Implementación**: Variables CSS (`--bg-color`, `--text-color`) para cambio instantáneo sin parpadeos.

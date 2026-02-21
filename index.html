@@ -323,6 +323,11 @@
                             </g>
                         </svg>
                     </button>
+                    <!-- Upgrade Pro Button -->
+                    <button id="upgrade-pro-btn" class="btn-upgrade-header" onclick="showUpgradeModal()" aria-label="Obtener Plan Pro" title="Desbloquear NetLearn Pro">
+                        <i class="fas fa-crown"></i>
+                        <span>Pro</span>
+                    </button>
                 </div>
             </div>
 
@@ -388,11 +393,17 @@
                 <!-- Profile View -->
                 <div id="profile-view" style="display: none; text-align: center;">
                     <h2 style="margin-bottom: 10px;">Tu Perfil</h2>
-                    <div style="font-size: 80px; color: var(--heading-color); margin-bottom: 20px;">
+                    <div style="font-size: 80px; color: var(--heading-color); margin-bottom: 20px; position: relative; display: inline-block;">
                         <i class="fas fa-user-circle"></i>
+                        <button onclick="editProfile()" style="position: absolute; bottom: 5px; right: -5px; background: #049FD9; color: white; border: none; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.2); transition: transform 0.2s;" title="Editar Perfil" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+                            <i class="fas fa-pencil-alt" style="font-size: 14px;"></i>
+                        </button>
                     </div>
-                    <h3 id="profile-name" style="font-size: 32px; color: var(--heading-color); margin-bottom: 30px;">
-                        Usuario</h3>
+                    <h3 id="profile-name" style="font-size: 32px; color: var(--heading-color); margin-bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                        Usuario
+                    </h3>
+                    <p id="profile-email" style="color: var(--text-muted); font-size: 15px; margin-bottom: 15px;"></p>
+                    <div id="profile-plan-badge" style="margin-bottom: 24px;"></div>
 
                     <div class="profile-stats"
                         style="display: flex; gap: 20px; justify-content: center; margin-bottom: 30px; flex-wrap: wrap;">
@@ -415,15 +426,21 @@
                         </div>
                     </div>
 
-                    <div style="margin-bottom: 20px;">
+                    <div class="profile-settings-actions" style="margin-bottom: 20px; display: flex; flex-direction: column; gap: 12px; align-items: center;">
+                        <button id="profile-manage-pro-btn" class="button" onclick="showManageProModal()"
+                            style="display: none; font-size: 14px; padding: 10px 20px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none; color: white; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);">
+                            <i class="fas fa-crown"></i> Gestionar Suscripción Pro
+                        </button>
                         <button class="button secondary" onclick="resetPasswordLoggedIn()"
                             style="font-size: 14px; padding: 10px 20px; border-color: #cbd5e1;">
                             <i class="fas fa-key"></i> Restablecer Contraseña
                         </button>
                     </div>
 
-                    <button class="button secondary" onclick="logoutUser()">Cerrar Sesión</button>
-                    <button class="button" onclick="toggleProfile()" style="margin-left: 10px;">Volver</button>
+                    <div class="profile-actions" style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
+                        <button class="button secondary" onclick="logoutUser()">Cerrar Sesión</button>
+                        <button class="button" onclick="toggleProfile()">Volver</button>
+                    </div>
                 </div>
             </div>
         </div>

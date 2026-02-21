@@ -2180,5 +2180,5 @@ Este documento es una guía viva. Prioriza según tus objetivos:
 
 ---
 
-*Documento generado el 18 de febrero de 2026*
-*NetLearn v1.2 → v2.0*
+*Documento generado el 21 de febrero de 2026*
+*NetLearn v1.3 → v2.0*

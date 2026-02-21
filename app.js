@@ -400,7 +400,7 @@ function checkUserSession() {
  * Maneja el envío del formulario de login
  * Valida campos y realiza autenticación contra la base de datos local
  */
-function submitLogin() {
+async function submitLogin() {
     const identifierInput = document.getElementById('login-identifier');
     const passwordInput = document.getElementById('login-password');
 
@@ -421,7 +421,7 @@ function submitLogin() {
     }
 
     if (identifier && password) {
-        const result = DB.loginUser(identifier, password);
+        const result = await DB.loginUser(identifier, password);
 
         if (result.success) {
             handleSuccessfulLogin();
@@ -452,7 +452,7 @@ function submitLogin() {
     }
 }
 
-function submitRegister() {
+async function submitRegister() {
     const nameInput = document.getElementById('register-name');
     const emailInput = document.getElementById('register-email');
     const passwordInput = document.getElementById('register-password');
@@ -496,7 +496,7 @@ function submitRegister() {
     }
 
     // Intentar registro - las validaciones de formato ya se hicieron arriba
-    const result = DB.registerUser(name, email, password);
+    const result = await DB.registerUser(name, email, password);
 
     if (result.success) {
         // Registro exitoso - limpiar y cambiar a login
@@ -751,9 +751,101 @@ function toggleProfile() {
 function updateProfileStats() {
     const stats = DB.getStats();
     const completed = DB.data.progress.completedLessons.length;
+    const user = DB.data.user;
 
     document.getElementById('profile-points').textContent = stats.points;
     document.getElementById('profile-lessons').textContent = completed;
+    
+    // Actualizar nombre y correo en el perfil
+    const profileName = document.getElementById('profile-name');
+    const profileEmail = document.getElementById('profile-email');
+    
+    if (profileName) profileName.textContent = user.name || 'Usuario';
+    if (profileEmail) profileEmail.textContent = user.email || 'Sin correo registrado';
+
+    // Mostrar badge de plan en perfil
+    const planBadge = document.getElementById('profile-plan-badge');
+    if (planBadge) {
+        if (DB.isPro()) {
+            planBadge.innerHTML = `<span style="background:linear-gradient(135deg,#f59e0b,#d97706);color:white;padding:5px 18px;border-radius:20px;font-weight:800;font-size:14px;letter-spacing:0.5px;box-shadow:0 3px 10px rgba(245,158,11,0.4)"><i class="fas fa-crown"></i> NetLearn Pro</span>`;
+        } else {
+            planBadge.innerHTML = `<span style="background:#f1f5f9;color:#64748b;padding:5px 16px;border-radius:20px;font-weight:700;font-size:13px;">Plan Gratuito &nbsp;<a href="#" onclick="showUpgradeModal();return false;" style="color:#f59e0b;font-weight:800;">→ Mejorar</a></span>`;
+        }
+    }
+}
+
+/**
+ * Abre un modal para editar la información del perfil (Nombre y Correo)
+ */
+function editProfile() {
+    const user = DB.data.user;
+    
+    Swal.fire({
+        title: 'Editar Perfil',
+        html: `
+            <div style="text-align: left; margin-top: 10px;">
+                <label style="display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-color); font-size: 14px;">Nombre completo</label>
+                <input id="edit-name" class="swal2-input" style="width: 100%; margin: 0 0 20px; box-sizing: border-box;" value="${user.name || ''}" placeholder="Tu nombre">
+                
+                <label style="display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-color); font-size: 14px;">Correo electrónico</label>
+                <input id="edit-email" type="email" class="swal2-input" style="width: 100%; margin: 0; box-sizing: border-box;" value="${user.email || ''}" placeholder="tu@email.com">
+            </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'Guardar cambios',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#049FD9',
+        cancelButtonColor: 'transparent',
+        customClass: {
+            cancelButton: 'btn-cancel-sub' // Reutilizamos la clase para que se vea gris/transparente
+        },
+        preConfirm: () => {
+            const name = document.getElementById('edit-name').value.trim();
+            const email = document.getElementById('edit-email').value.trim();
+            
+            if (!name) {
+                Swal.showValidationMessage('El nombre no puede estar vacío');
+                return false;
+            }
+            
+            // Validación básica de email
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (email && !emailRegex.test(email)) {
+                Swal.showValidationMessage('Por favor ingresa un correo válido');
+                return false;
+            }
+            
+            return { name, email };
+        }
+    }).then((result) => {
+        if (result.isConfirmed) {
+            // Actualizar datos en la "base de datos"
+            const updateResult = DB.updateUserProfile(result.value.name, result.value.email);
+            
+            if (!updateResult.success) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error',
+                    text: updateResult.error,
+                    confirmButtonColor: '#ef4444'
+                });
+                return;
+            }
+            
+            // Actualizar UI
+            updateProfileStats();
+            updateUserInterface(); // Actualiza el nombre en el header del dashboard
+            
+            Swal.fire({
+                icon: 'success',
+                title: '¡Perfil actualizado!',
+                text: 'Tus datos se han guardado correctamente.',
+                confirmButtonColor: '#10b981',
+                timer: 2000,
+                showConfirmButton: false
+            });
+        }
+    });
 }
 
 /**
@@ -812,8 +904,21 @@ function updateStatsDisplay() {
     }
     
     document.getElementById('streak').textContent = stats.streak;
-    document.getElementById('energy-display').textContent = stats.lives;
+    // Pro users tienen vidas ilimitadas
+    const livesDisplay = document.getElementById('energy-display');
+    if (livesDisplay) livesDisplay.textContent = DB.isPro() ? '∞' : stats.lives;
     document.getElementById('completed-lessons').textContent = completed;
+
+    // Mostrar/ocultar botón de upgrade según plan
+    const upgradeBtn = document.getElementById('upgrade-pro-btn');
+    const profileManageBtn = document.getElementById('profile-manage-pro-btn');
+    
+    if (upgradeBtn) {
+        upgradeBtn.style.display = DB.isPro() ? 'none' : 'flex';
+    }
+    if (profileManageBtn) {
+        profileManageBtn.style.display = DB.isPro() ? 'flex' : 'none';
+    }
 
     // Actualizar estilo premium del contenedor de energía en dashboard
     const energyContainer = document.querySelector('.stat-energy');
@@ -834,6 +939,12 @@ function updateStatsDisplay() {
 function renderLessonEnergy(lives) {
     const container = document.getElementById('lesson-energy-container');
     if (!container) return;
+
+    // Pro users: mostrar símbolo de infinito en lugar de baterías
+    if (DB.isPro()) {
+        container.innerHTML = `<span style="font-size:22px; font-weight:900; color:#f59e0b; letter-spacing:-1px;" title="Vidas ilimitadas">∞</span>`;
+        return;
+    }
 
     const MAX_LIVES = 5;
     container.innerHTML = '';
@@ -898,6 +1009,9 @@ function animateEnergyGain(gainedEnergyIndex) {
 // --- Lives System ---
 
 function checkLifeRegeneration() {
+    // Pro users tienen vidas ilimitadas, no necesitan regeneración
+    if (DB.isPro()) return;
+
     const stats = DB.getStats();
     const timerElement = document.getElementById('energy-timer');
 
@@ -998,6 +1112,8 @@ function renderLessonList() {
         node.className = `lesson-node module-${moduleNumber}`;
         if (!isUnlocked) node.classList.add('locked');
         if (isCompleted) node.classList.add('completed');
+        const isPremiumLocked = lesson.requiresPro && !DB.isPro();
+        if (isPremiumLocked) node.classList.add('premium-node');
 
         // Icono del nodo según estado y módulo
         const moduleIcons = {
@@ -1008,7 +1124,7 @@ function renderLessonList() {
         };
 
         if (!isUnlocked) {
-            node.innerHTML = '<i class="fas fa-lock"></i>';
+            node.innerHTML = isPremiumLocked ? '<i class="fas fa-crown"></i>' : '<i class="fas fa-lock"></i>';
         } else if (isCompleted) {
             node.innerHTML = '<i class="fas fa-check-circle"></i>';
         } else {
@@ -1025,19 +1141,30 @@ function renderLessonList() {
         card.className = `lesson-card module-${moduleNumber}`;
         if (!isUnlocked) card.classList.add('locked');
         if (isCompleted) card.classList.add('completed');
+        if (isPremiumLocked) card.classList.add('premium-locked');
 
-        if (isUnlocked) {
+        if (isUnlocked && !isPremiumLocked) {
             card.onclick = () => startLesson(lesson);
+        } else if (isPremiumLocked) {
+            card.onclick = () => showUpgradeModal();
         }
 
         card.innerHTML = `
             <div class="lesson-header">
                 <div class="lesson-title">${lesson.title}</div>
                 <div class="lesson-status">
-                    ${!isUnlocked ? '<i class="fas fa-lock"></i>' : isCompleted ? '<i class="fas fa-check-circle"></i>' : `<i class="fas ${moduleIcons[moduleNumber]}"></i>`}
+                    ${isPremiumLocked
+                        ? '<span class="pro-badge-card"><i class="fas fa-crown"></i> PRO</span>'
+                        : !isUnlocked
+                            ? '<i class="fas fa-lock"></i>'
+                            : isCompleted
+                                ? '<i class="fas fa-check-circle"></i>'
+                                : `<i class="fas ${moduleIcons[moduleNumber]}"></i>`
+                    }
                 </div>
             </div>
             <div class="lesson-description">${lesson.description}</div>
+            ${isPremiumLocked ? '<div class="premium-overlay-text">Desbloquea con NetLearn Pro</div>' : ''}
         `;
 
         // Ensamblar el roadmap item
@@ -1132,11 +1259,394 @@ let correctFirstTryCount = 0;
 // --- Game Functions ---
 
 /**
+ * Muestra el modal de upgrade a Pro con comparación de planes
+ */
+function showUpgradeModal() {
+    Swal.fire({
+        html: `
+            <div class="premium-modal-container">
+                <!-- Lado Izquierdo: Beneficios -->
+                <div class="premium-features-section">
+                    <div class="premium-header-left">
+                        <div class="premium-crown-icon"><i class="fas fa-crown"></i></div>
+                        <h2>NetLearn <span class="text-gradient">Pro</span></h2>
+                        <p>Lleva tu aprendizaje al siguiente nivel con herramientas exclusivas diseñadas para acelerar tu progreso.</p>
+                    </div>
+                    
+                    <div class="premium-benefits">
+                        <div class="benefit-item">
+                            <div class="benefit-icon"><i class="fas fa-infinity"></i></div>
+                            <div class="benefit-text">
+                                <h4>Vidas Ilimitadas</h4>
+                                <p>Aprende sin pausas ni interrupciones. Equivócate y sigue practicando.</p>
+                            </div>
+                        </div>
+                        <div class="benefit-item">
+                            <div class="benefit-icon"><i class="fas fa-unlock-alt"></i></div>
+                            <div class="benefit-text">
+                                <h4>Acceso Total</h4>
+                                <p>Desbloquea los módulos avanzados de Seguridad y Protocolos Complejos.</p>
+                            </div>
+                        </div>
+                        <div class="benefit-item">
+                            <div class="benefit-icon"><i class="fas fa-certificate"></i></div>
+                            <div class="benefit-text">
+                                <h4>Certificado Oficial</h4>
+                                <p>Obtén un diploma verificable al finalizar tu ruta de aprendizaje.</p>
+                            </div>
+                        </div>
+                        <div class="benefit-item">
+                            <div class="benefit-icon"><i class="fas fa-snowflake"></i></div>
+                            <div class="benefit-text">
+                                <h4>Protector de Racha</h4>
+                                <p>Congela tu racha hasta 2 veces por mes para esos días ocupados.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lado Derecho: Precios y Checkout -->
+                <div class="premium-pricing-section">
+                    <div class="pricing-header">
+                        <h3>Elige tu plan</h3>
+                        <p>Cancela en cualquier momento</p>
+                    </div>
+
+                    <div class="pricing-options">
+                        <label class="pricing-card recommended">
+                            <input type="radio" name="billing" value="annual" checked>
+                            <div class="pricing-card-content">
+                                <div class="discount-badge">AHORRA 33%</div>
+                                <div class="pricing-info">
+                                    <span class="plan-name">Anual</span>
+                                    <div class="plan-price-box">
+                                        <span class="plan-price">$3.33</span>
+                                        <span class="plan-period">/mes</span>
+                                    </div>
+                                </div>
+                                <div class="plan-total">Facturado $39.99 anualmente</div>
+                            </div>
+                        </label>
+
+                        <label class="pricing-card">
+                            <input type="radio" name="billing" value="monthly">
+                            <div class="pricing-card-content">
+                                <div class="pricing-info">
+                                    <span class="plan-name">Mensual</span>
+                                    <div class="plan-price-box">
+                                        <span class="plan-price">$4.99</span>
+                                        <span class="plan-period">/mes</span>
+                                    </div>
+                                </div>
+                                <div class="plan-total">Facturado mensualmente</div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="pricing-footer">
+                        <button class="btn-premium-cta" onclick="activatePro()">
+                            <span>Continuar</span>
+                            <i class="fas fa-arrow-right"></i>
+                        </button>
+                        <p class="premium-guarantee"><i class="fas fa-shield-alt"></i> Pago 100% seguro y encriptado</p>
+                    </div>
+                </div>
+            </div>
+        `,
+        showConfirmButton: false,
+        showCloseButton: true,
+        customClass: {
+            popup: 'premium-popup',
+            closeButton: 'premium-close-btn'
+        },
+        width: '980px',
+        padding: '0',
+        background: 'transparent'
+    });
+}
+
+/**
+ * Activa el plan Pro (placeholder hasta integrar Stripe)
+ * Por ahora usa un código promocional para pruebas
+ */
+function activatePro() {
+    const selectedPlan = document.querySelector('input[name="billing"]:checked')?.value || 'annual';
+    const planName = selectedPlan === 'annual' ? 'Pro Anual' : 'Pro Mensual';
+    const planPrice = selectedPlan === 'annual' ? '$39.99' : '$4.99';
+    const planPeriod = selectedPlan === 'annual' ? 'por año' : 'por mes';
+
+    Swal.fire({
+        html: `
+            <div class="checkout-modal">
+                <div class="checkout-header">
+                    <div class="checkout-icon"><i class="fas fa-lock"></i></div>
+                    <h2>Pago Seguro</h2>
+                    <p>Estás a un paso de desbloquear NetLearn Pro</p>
+                </div>
+
+                <div class="checkout-summary">
+                    <div class="summary-row">
+                        <span class="summary-label">Plan seleccionado</span>
+                        <span class="summary-value">${planName}</span>
+                    </div>
+                    <div class="summary-row total-row">
+                        <span class="summary-label">Total a pagar</span>
+                        <span class="summary-value highlight">${planPrice} <small>${planPeriod}</small></span>
+                    </div>
+                </div>
+
+                <div class="checkout-methods">
+                    <p class="methods-title">Selecciona tu método de pago</p>
+                    
+                    <label class="payment-method">
+                        <input type="radio" name="payment" value="card" checked>
+                        <div class="method-content">
+                            <div class="method-info">
+                                <i class="far fa-credit-card method-icon"></i>
+                                <span>Tarjeta de Crédito / Débito</span>
+                            </div>
+                            <div class="method-brands">
+                                <i class="fab fa-cc-visa"></i>
+                                <i class="fab fa-cc-mastercard"></i>
+                                <i class="fab fa-cc-amex"></i>
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="payment-method">
+                        <input type="radio" name="payment" value="paypal">
+                        <div class="method-content">
+                            <div class="method-info">
+                                <i class="fab fa-paypal method-icon" style="color: #00457C;"></i>
+                                <span>PayPal</span>
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="payment-method">
+                        <input type="radio" name="payment" value="promo">
+                        <div class="method-content">
+                            <div class="method-info">
+                                <i class="fas fa-ticket-alt method-icon" style="color: #f59e0b;"></i>
+                                <span>Tengo un código promocional</span>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+
+                <div id="promo-container" class="promo-container" style="display: none;">
+                    <input id="promo-input" class="promo-input" placeholder="Ingresa tu código (ej: NETLPRO)">
+                </div>
+
+                <div class="checkout-footer">
+                    <button class="btn-checkout-pay" onclick="processPayment()">
+                        <i class="fas fa-shield-check"></i> Pagar de forma segura
+                    </button>
+                    <button class="btn-checkout-cancel" onclick="Swal.close()">Cancelar</button>
+                </div>
+            </div>
+        `,
+        showConfirmButton: false,
+        showCloseButton: true,
+        customClass: {
+            popup: 'checkout-popup',
+            closeButton: 'checkout-close-btn'
+        },
+        width: '550px',
+        padding: '0',
+        background: 'transparent',
+        didOpen: () => {
+            // Lógica para mostrar/ocultar el input del código promocional
+            const radios = document.querySelectorAll('input[name="payment"]');
+            const promoContainer = document.getElementById('promo-container');
+            const payBtn = document.querySelector('.btn-checkout-pay');
+
+            radios.forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    if (e.target.value === 'promo') {
+                        promoContainer.style.display = 'block';
+                        payBtn.innerHTML = '<i class="fas fa-check-circle"></i> Canjear código';
+                    } else {
+                        promoContainer.style.display = 'none';
+                        payBtn.innerHTML = '<i class="fas fa-shield-check"></i> Pagar de forma segura';
+                    }
+                });
+            });
+        }
+    });
+}
+
+/**
+ * Procesa el pago o el código promocional
+ */
+function processPayment() {
+    const paymentMethod = document.querySelector('input[name="payment"]:checked').value;
+    
+    if (paymentMethod === 'promo') {
+        const code = document.getElementById('promo-input').value.trim().toUpperCase();
+        if (!code) {
+            Swal.showValidationMessage('Por favor ingresa un código');
+            return;
+        }
+        
+        if (code === 'NETLPRO') {
+            DB.setPlan('pro');
+            updateStatsDisplay();
+            updateProfileStats(); // Actualizar vista de perfil si está abierta
+            renderLessonList();
+            Swal.fire({
+                html: `
+                    <div style="text-align: center; padding: 10px 0;">
+                        <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(245, 158, 11, 0.4); animation: floatCrown 3s ease-in-out infinite;">
+                            <i class="fas fa-crown" style="font-size: 40px; color: white;"></i>
+                        </div>
+                        <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">¡Bienvenido a Pro!</h2>
+                        <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Has desbloqueado acceso ilimitado a todos los módulos y funciones premium.</p>
+                        <div style="background: #f8fafc; border-radius: 16px; padding: 16px; display: inline-block; border: 1px solid #e2e8f0;">
+                            <span style="font-size: 14px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 1px;">Estado de cuenta:</span>
+                            <span style="display: inline-block; margin-left: 8px; background: #dcfce7; color: #15803d; padding: 4px 12px; border-radius: 20px; font-size: 13px; font-weight: 800;">ACTIVA</span>
+                        </div>
+                    </div>
+                `,
+                showConfirmButton: true,
+                confirmButtonText: '¡Empezar a aprender!',
+                confirmButtonColor: '#f59e0b',
+                customClass: {
+                    popup: 'premium-success-popup',
+                    confirmButton: 'btn-premium-success'
+                },
+                width: '450px',
+                padding: '30px'
+            });
+        } else {
+            Swal.fire({
+                icon: 'error',
+                title: 'Código inválido',
+                text: 'El código ingresado no es válido.',
+                confirmButtonColor: '#049FD9'
+            });
+        }
+    } else {
+        // Simulación de redirección a pasarela de pago (Stripe/PayPal)
+        Swal.fire({
+            title: 'Redirigiendo...',
+            html: 'Preparando pasarela de pago segura...',
+            timer: 2000,
+            timerProgressBar: true,
+            didOpen: () => {
+                Swal.showLoading();
+            }
+        }).then(() => {
+            Swal.fire({
+                icon: 'info',
+                title: 'Integración Pendiente',
+                text: `Aquí se redirigiría al usuario a la pasarela de ${paymentMethod === 'paypal' ? 'PayPal' : 'Stripe'} para completar el pago.`,
+                confirmButtonColor: '#3b82f6'
+            });
+        });
+    }
+}
+
+/**
+ * Muestra el modal para gestionar la suscripción Pro (Cancelar)
+ */
+function showManageProModal() {
+    Swal.fire({
+        html: `
+            <div style="text-align: center; padding: 10px 0;">
+                <div style="width: 70px; height: 70px; background: rgba(16, 185, 129, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; border: 2px solid rgba(16, 185, 129, 0.2);">
+                    <i class="fas fa-check-circle" style="font-size: 32px; color: #10b981;"></i>
+                </div>
+                <h2 style="font-size: 26px; font-weight: 900; color: var(--heading-color); margin: 0 0 12px; letter-spacing: -0.5px;">Suscripción Activa</h2>
+                <p style="font-size: 15px; color: var(--text-muted); margin: 0 0 24px; line-height: 1.6;">Actualmente disfrutas de todos los beneficios de NetLearn Pro.</p>
+                
+                <div style="background: var(--input-bg); border-radius: 16px; padding: 20px; text-align: left; border: 1px solid var(--input-border); margin-bottom: 24px;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                        <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Plan actual</span>
+                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">Pro Anual</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                        <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Próximo cobro</span>
+                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">21 Feb 2027</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between;">
+                        <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Estado</span>
+                        <span style="color: #10b981; font-weight: 800; font-size: 14px;">Activo</span>
+                    </div>
+                </div>
+            </div>
+        `,
+        showCancelButton: true,
+        showConfirmButton: true,
+        confirmButtonText: 'Cerrar',
+        cancelButtonText: 'Cancelar suscripción',
+        confirmButtonColor: '#049FD9',
+        cancelButtonColor: 'transparent',
+        customClass: {
+            popup: 'manage-pro-popup',
+            cancelButton: 'btn-cancel-sub'
+        },
+        width: '450px',
+        padding: '30px'
+    }).then((result) => {
+        if (result.dismiss === Swal.DismissReason.cancel) {
+            confirmCancelSubscription();
+        }
+    });
+}
+
+/**
+ * Confirmación de doble paso para cancelar la suscripción
+ */
+function confirmCancelSubscription() {
+    Swal.fire({
+        title: '¿Estás seguro?',
+        html: `
+            <p style="color: var(--text-muted); margin-bottom: 16px;">Si cancelas tu suscripción, perderás acceso a:</p>
+            <ul style="text-align: left; color: var(--text-color); font-weight: 500; margin-bottom: 20px; padding-left: 20px;">
+                <li style="margin-bottom: 8px;">Vidas ilimitadas</li>
+                <li style="margin-bottom: 8px;">Módulos avanzados</li>
+                <li style="margin-bottom: 8px;">Certificados de finalización</li>
+            </ul>
+            <p style="color: #ef4444; font-weight: 700; font-size: 14px;">Esta acción no se puede deshacer.</p>
+        `,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Sí, cancelar suscripción',
+        cancelButtonText: 'Mantener mi plan',
+        reverseButtons: true
+    }).then((result) => {
+        if (result.isConfirmed) {
+            // Lógica para cancelar
+            DB.setPlan('free');
+            updateStatsDisplay();
+            updateProfileStats(); // Actualizar vista de perfil si está abierta
+            renderLessonList();
+            
+            Swal.fire({
+                icon: 'success',
+                title: 'Suscripción cancelada',
+                text: 'Tu plan ha vuelto a la versión gratuita. Esperamos verte de nuevo pronto.',
+                confirmButtonColor: '#049FD9'
+            });
+        }
+    });
+}
+
+/**
  * Inicia una lección y muestra su primer ejercicio
  * @param {Object} lesson - Objeto de lección con sus ejercicios
  */
 function startLesson(lesson) {
-    if (DB.getLives() <= 0) {
+    // Bloquear acceso a lecciones premium para usuarios free
+    if (lesson.requiresPro && !DB.isPro()) {
+        showUpgradeModal();
+        return;
+    }
+
+    if (!DB.isPro() && DB.getLives() <= 0) {
         Swal.fire({
             title: '¡Sin vidas!',
             text: 'Espera a que se recarguen para seguir aprendiendo 💔',
@@ -1478,22 +1988,23 @@ function checkAnswer() {
 
         // Solo descontar vida si NO es un reintento (Bug Fix)
         // Dificultad aumentada: Descontar vida SIEMPRE, incluso en reintentos
-        const currentLives = DB.getStats().lives;
-        DB.deductLife();
+        if (!DB.isPro()) {
+            const currentLives = DB.getStats().lives;
+            DB.deductLife();
 
-        // Animar la desaparición del corazón perdido
-        animateHeartLoss(currentLives - 1);
+            // Animar la desaparición del corazón perdido
+            animateEnergyLoss(currentLives - 1);
 
-        updateStatsDisplay();
+            updateStatsDisplay();
 
-        const livesDisplay = document.getElementById('lives-display');
+            const livesDisplay = document.getElementById('lives-display');
 
-        if (livesDisplay) {
-            livesDisplay.classList.add('shake');
-            setTimeout(() => livesDisplay.classList.remove('shake'), 500);
-        }
+            if (livesDisplay) {
+                livesDisplay.classList.add('shake');
+                setTimeout(() => livesDisplay.classList.remove('shake'), 500);
+            }
 
-        if (DB.getLives() <= 0) {
+            if (DB.getLives() <= 0) {
             setTimeout(() => {
                 const currentNodes = DB.getStats().nodes || 0;
                 const RECHARGE_COST = 100;
@@ -1545,6 +2056,7 @@ function checkAnswer() {
             }, 1000); // Give time to see feedback
             return;
         }
+        } // end if (!DB.isPro())
 
         currentLessonPoints += 5; // Partial credit
         checkBtn.textContent = 'Continuar';
