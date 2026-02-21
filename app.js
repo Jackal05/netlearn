@@ -274,6 +274,10 @@ function unlockModule(moduleNum) {
     lessons.forEach(l => {
         // Very basic string matching for this prototype
         if (l.module.includes(`Módulo ${moduleNum}`)) {
+            // No desbloquear lecciones que requieran Pro si el usuario no es Pro
+            if (l.requiresPro && !DB.isPro()) {
+                return;
+            }
             DB.completeLesson(l.id);
         }
     });
@@ -1285,7 +1289,7 @@ function showUpgradeModal() {
                             <div class="benefit-icon"><i class="fas fa-unlock-alt"></i></div>
                             <div class="benefit-text">
                                 <h4>Acceso Total</h4>
-                                <p>Desbloquea los módulos avanzados de Seguridad y Protocolos Complejos.</p>
+                                <p>Desbloquea el módulo de Redes Avanzadas y contenido exclusivo.</p>
                             </div>
                         </div>
                         <div class="benefit-item">
@@ -1626,10 +1630,21 @@ function confirmCancelSubscription() {
             renderLessonList();
             
             Swal.fire({
-                icon: 'success',
-                title: 'Suscripción cancelada',
-                text: 'Tu plan ha vuelto a la versión gratuita. Esperamos verte de nuevo pronto.',
-                confirmButtonColor: '#049FD9'
+                html: `
+                    <div style="text-align: center; padding: 10px 0;">
+                        <div style="width: 70px; height: 70px; background: rgba(239, 68, 68, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; border: 2px solid rgba(239, 68, 68, 0.2);">
+                            <i class="fas fa-user-minus" style="font-size: 30px; color: #ef4444;"></i>
+                        </div>
+                        <h2 style="font-size: 24px; font-weight: 800; color: var(--heading-color); margin-bottom: 12px; letter-spacing: -0.5px;">Suscripción Cancelada</h2>
+                        <p style="font-size: 15px; color: var(--text-muted); line-height: 1.6; margin-bottom: 0;">Tu plan ha vuelto a la versión gratuita. Esperamos verte de nuevo pronto en NetLearn Pro.</p>
+                    </div>
+                `,
+                showConfirmButton: true,
+                confirmButtonText: 'Entendido',
+                confirmButtonColor: '#64748b',
+                customClass: {
+                    popup: 'manage-pro-popup'
+                }
             });
         }
     });
