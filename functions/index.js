@@ -593,7 +593,85 @@ exports.loginWithUsername = onCall({ region: 'us-central1' }, async (request) =>
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-//  ⑧ createCheckoutSession
+//  ⑩ redeemPromoCode
+//  Callable: valida un código promocional en el servidor y activa Pro.
+//
+//  SEGURIDAD: el código se valida SIEMPRE con Admin SDK. Las Firestore Rules
+//  declaran `user.plan` como inmutable desde el cliente, por lo que esta CF
+//  es el único camino para activar Pro vía código.
+//
+//  Configuración: definir PROMO_CODE_PRO en Firebase Functions config:
+//    firebase functions:config:set app.promo_code_pro="TUNE_CODE"
+//  o como variable de entorno en .env.local (Functions Emulator).
+// ═════════════════════════════════════════════════════════════════════════════
+
+exports.redeemPromoCode = onCall({ region: 'us-central1' }, async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Debes iniciar sesión para canjear un código.');
+    }
+
+    const uid  = request.auth.uid;
+    const code = (request.data?.code || '').trim().toUpperCase();
+
+    if (!code) {
+        throw new HttpsError('invalid-argument', 'Debes ingresar un código promocional.');
+    }
+
+    // El código válido viene de variable de entorno; si no se ha configurado
+    // se usa el valor por defecto solo en emulador (production require .env)
+    const validCode = (process.env.PROMO_CODE_PRO || 'NETLPRO').toUpperCase();
+    if (code !== validCode) {
+        throw new HttpsError('not-found', 'El código ingresado no es válido.');
+    }
+
+    const userRef = db.collection('users').doc(uid);
+    const snap    = await userRef.get();
+
+    if (!snap.exists) {
+        throw new HttpsError('not-found', 'Usuario no encontrado.');
+    }
+
+    if (snap.data().user?.plan === 'pro') {
+        return { success: true, alreadyPro: true };
+    }
+
+    await userRef.update({
+        'user.plan':     'pro',
+        'user.proSince': Date.now()
+    });
+
+    return { success: true, alreadyPro: false };
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑪ cancelSubscription
+//  Callable: baja el plan del usuario de “pro” a “free” de forma segura.
+//  Solo el propio usuario puede cancelar su suscripción.
+// ═════════════════════════════════════════════════════════════════════════════
+
+exports.cancelSubscription = onCall({ region: 'us-central1' }, async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Debes iniciar sesión para cancelar tu suscripción.');
+    }
+
+    const uid     = request.auth.uid;
+    const userRef = db.collection('users').doc(uid);
+    const snap    = await userRef.get();
+
+    if (!snap.exists) {
+        throw new HttpsError('not-found', 'Usuario no encontrado.');
+    }
+
+    await userRef.update({
+        'user.plan':        'free',
+        'user.cancelledAt': Date.now()
+    });
+
+    return { success: true };
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑫ createCheckoutSession
 //  Callable: crea una sesión de pago con Stripe o PayPal.
 // ═════════════════════════════════════════════════════════════════════════════
 

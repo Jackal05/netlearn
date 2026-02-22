@@ -321,29 +321,39 @@ class FirebaseDB {
         if (!currentUser) return { success: false, error: 'No hay sesión activa.' };
 
         try {
-            // Verificar si el nuevo nombre ya existe (si cambió)
-            if (newName !== this.data.user.name) {
+            const nameChanged  = newName  !== this.data.user.name;
+            const emailChanged = newEmail && newEmail !== currentUser.email;
+
+            // ── Cambio de nombre: claimUsername es atómico y gestiona también
+            //    el borrado del nombre anterior en `usernames/` ──────────────────
+            if (nameChanged) {
                 try {
-                    const checkUsername = functions.httpsCallable('checkUsernameAvailability');
-                    const result = await checkUsername({ username: newName });
-                    if (!result.data.available) {
+                    const claimCF = functions.httpsCallable('claimUsername');
+                    const result  = await claimCF({ username: newName });
+                    if (!result.data?.success) {
+                        return { success: false, error: 'No se pudo reservar el nombre. Inténtalo de nuevo.' };
+                    }
+                    this.data.user.name = newName; // Sincronizar memoria
+                } catch (cfErr) {
+                    if (cfErr.code === 'functions/already-exists') {
                         return { success: false, error: 'El nombre de usuario ya está en uso.' };
                     }
-                } catch (e) {
-                    console.warn("No se pudo verificar unicidad del nombre", e);
-                    return { success: false, error: 'No se pudo verificar el nombre de usuario.' };
+                    if (cfErr.code === 'functions/invalid-argument') {
+                        return { success: false, error: 'Nombre inválido. Solo letras, números, _ y - (3-30 caracteres).' };
+                    }
+                    return { success: false, error: 'No se pudo actualizar el nombre. Inténtalo de nuevo.' };
                 }
             }
 
-            // Actualizar email en Firebase Auth si cambió
-            if (newEmail && newEmail !== currentUser.email) {
+            // ── Cambio de email: actualizar en Firebase Auth ──────────────────────
+            //    (el campo user.email en Firestore es inmutable desde el cliente;
+            //     el trigger onUserCreated es quien lo escribe inicialmente)
+            if (emailChanged) {
                 await currentUser.updateEmail(newEmail);
+                this.data.user.email = newEmail;
+                // Si solo cambió el email, guardar el perfil completo
+                if (!nameChanged) this._scheduleSave();
             }
-
-            // Actualizar en memoria y Firestore
-            this.data.user.name  = newName;
-            this.data.user.email = newEmail;
-            this._scheduleSave();
 
             return { success: true };
         } catch (e) {

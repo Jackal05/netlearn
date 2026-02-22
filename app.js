@@ -1967,37 +1967,48 @@ async function processPayment() {
             return;
         }
         
-        if (code === 'NETLPRO') {
-            DB.setPlan('pro');
-            updateStatsDisplay();
-            updateProfileStats(); // Actualizar vista de perfil si está abierta
-            renderLessonList();
-            Swal.fire({
-                html: `
-                    <div style="text-align: center; padding: 10px 0;">
-                        <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(245, 158, 11, 0.4); animation: floatCrown 3s ease-in-out infinite;">
-                            <i class="fas fa-crown" style="font-size: 40px; color: white;"></i>
+        // Validar el código en el servidor — Admin SDK actualiza user.plan (las
+        // Firestore Rules bloquean que el cliente lo cambie directamente)
+        Swal.showLoading();
+        try {
+            const redeemCF = firebase.functions().httpsCallable('redeemPromoCode');
+            const result   = await redeemCF({ code });
+
+            if (result.data?.success) {
+                DB.data.user.plan = 'pro'; // Sincronizar memoria local
+                updateStatsDisplay();
+                updateProfileStats();
+                renderLessonList();
+                Swal.fire({
+                    html: `
+                        <div style="text-align: center; padding: 10px 0;">
+                            <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(245, 158, 11, 0.4); animation: floatCrown 3s ease-in-out infinite;">
+                                <i class="fas fa-crown" style="font-size: 40px; color: white;"></i>
+                            </div>
+                            <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">¡Bienvenido a Pro!</h2>
+                            <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Has desbloqueado acceso ilimitado a todos los módulos y funciones premium.</p>
+                            <div style="background: #f8fafc; border-radius: 16px; padding: 16px; display: inline-block; border: 1px solid #e2e8f0;">
+                                <span style="font-size: 14px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 1px;">Estado de cuenta:</span>
+                                <span style="display: inline-block; margin-left: 8px; background: #dcfce7; color: #15803d; padding: 4px 12px; border-radius: 20px; font-size: 13px; font-weight: 800;">ACTIVA</span>
+                            </div>
                         </div>
-                        <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">¡Bienvenido a Pro!</h2>
-                        <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Has desbloqueado acceso ilimitado a todos los módulos y funciones premium.</p>
-                        <div style="background: #f8fafc; border-radius: 16px; padding: 16px; display: inline-block; border: 1px solid #e2e8f0;">
-                            <span style="font-size: 14px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 1px;">Estado de cuenta:</span>
-                            <span style="display: inline-block; margin-left: 8px; background: #dcfce7; color: #15803d; padding: 4px 12px; border-radius: 20px; font-size: 13px; font-weight: 800;">ACTIVA</span>
-                        </div>
-                    </div>
-                `,
-                showConfirmButton: true,
-                confirmButtonText: '¡Empezar a aprender!',
-                confirmButtonColor: '#f59e0b',
-                customClass: {
-                    popup: 'premium-success-popup',
-                    confirmButton: 'btn-premium-success'
-                },
-                width: '450px',
-                padding: '30px'
-            });
-        } else {
-            showCustomAlert('Código inválido', 'El código ingresado no es válido.', 'error');
+                    `,
+                    showConfirmButton: true,
+                    confirmButtonText: '¡Empezar a aprender!',
+                    confirmButtonColor: '#f59e0b',
+                    customClass: {
+                        popup: 'premium-success-popup',
+                        confirmButton: 'btn-premium-success'
+                    },
+                    width: '450px',
+                    padding: '30px'
+                });
+            }
+        } catch (cfErr) {
+            const msg = cfErr.code === 'functions/not-found'
+                ? 'El código ingresado no es válido.'
+                : 'No se pudo procesar el código. Inténtalo de nuevo.';
+            showCustomAlert('Error', msg, 'error');
         }
     } else {
         // Redirección a pasarela de pago (Stripe/PayPal)
@@ -2099,15 +2110,21 @@ function confirmCancelSubscription() {
         confirmButtonText: 'Sí, cancelar suscripción',
         cancelButtonText: 'Mantener mi plan',
         reverseButtons: true
-    }).then((result) => {
+    }).then(async (result) => {
         if (result.isConfirmed) {
-            // Lógica para cancelar
-            DB.setPlan('free');
-            updateStatsDisplay();
-            updateProfileStats(); // Actualizar vista de perfil si está abierta
-            renderLessonList();
-            
-            showCustomAlert('Suscripción Cancelada', 'Tu plan ha vuelto a la versión gratuita. Esperamos verte de nuevo pronto en NetLearn Pro.', 'error');
+            // Cancelar en el servidor — las Firestore Rules impiden que
+            // el cliente baje user.plan directamente
+            try {
+                const cancelCF = firebase.functions().httpsCallable('cancelSubscription');
+                await cancelCF();
+                DB.data.user.plan = 'free'; // Sincronizar memoria
+                updateStatsDisplay();
+                updateProfileStats();
+                renderLessonList();
+                showCustomAlert('Suscripción Cancelada', 'Tu plan ha vuelto a la versión gratuita. Esperamos verte de nuevo pronto en NetLearn Pro.', 'info');
+            } catch (cfErr) {
+                showCustomAlert('Error', 'No se pudo procesar la cancelación. Inténtalo de nuevo.', 'error');
+            }
         }
     });
 }
@@ -2631,15 +2648,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // Wait for DB to be ready before resuming
             DB.onReady((isLoggedIn) => {
                 if (isLoggedIn) {
-                    // Find the lesson object
-                    let lessonToResume = null;
-                    for (const mod of MODULES) {
-                        const found = mod.lessons.find(l => l.id === state.lessonId);
-                        if (found) {
-                            lessonToResume = found;
-                            break;
-                        }
-                    }
+                    // Find the lesson object — `lessons` es el array plano de lessons.js
+                    let lessonToResume = lessons.find(l => l.id === state.lessonId) ?? null;
                     
                     if (lessonToResume) {
                         // Re-initialize lesson state
