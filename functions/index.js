@@ -10,11 +10,9 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-const { onRequest }                          = require('firebase-functions/v2/https');
-const { onCall, HttpsError }                 = require('firebase-functions/v2/https');
-const { beforeUserCreated, beforeUserSignedIn } = require('firebase-functions/v2/identity');
-const { auth }                               = require('firebase-functions/v1');  // auth triggers solo en v1
-const admin                                  = require('firebase-admin');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { auth }               = require('firebase-functions/v1');  // auth triggers solo en v1
+const admin                  = require('firebase-admin');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -65,15 +63,34 @@ exports.onUserCreated = auth.user().onCreate(async (user) => {
     const { uid, email, displayName } = user;
 
     // Extraer nombre del displayName o de la parte local del email
-    const name = displayName || (email ? email.split('@')[0] : `usuario_${uid.slice(0, 6)}`);
-
-    const data = defaultData(name, email);
+    let baseName = displayName || (email ? email.split('@')[0] : `usuario_${uid.slice(0, 6)}`);
+    let finalName = baseName;
 
     try {
-        await db.collection('users').doc(uid).set(data);
-        console.log(`✅ Doc Firestore creado para: ${email} (${uid})`);
+        // Check uniqueness
+        const nameTaken = await db.collection('users').where('user.name', '==', baseName).limit(1).get();
+        if (!nameTaken.empty) {
+            finalName = `${baseName}_${Math.floor(Math.random() * 10000)}`;
+        }
     } catch (e) {
-        console.error(`❌ Error al crear doc para ${uid}:`, e);
+        console.warn(`No se pudo verificar unicidad del nombre para ${uid}`, e);
+    }
+
+    const data = defaultData(finalName, email);
+
+    try {
+        const docRef = db.collection('users').doc(uid);
+        // Usar create() en lugar de set() para que falle si el documento ya existe.
+        // Esto evita condiciones de carrera donde el cliente y la Cloud Function
+        // intentan crear el documento al mismo tiempo.
+        await docRef.create(data);
+        console.log(`✅ Doc Firestore creado para: ${email} (${uid}) con nombre ${finalName}`);
+    } catch (e) {
+        if (e.code === 6) { // ALREADY_EXISTS
+            console.log(`ℹ️  Doc ya existe para ${email} (${uid}), saltando creación.`);
+        } else {
+            console.error(`❌ Error al crear doc para ${uid}:`, e);
+        }
     }
 });
 
@@ -239,3 +256,68 @@ exports.syncStreak = onCall({ region: 'us-central1' }, async (request) => {
         throw new HttpsError('internal', 'Error al sincronizar la racha.');
     }
 });
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑤ checkUsernameAvailability
+//  Callable: verifica si un nombre de usuario ya está en uso.
+//  Permite a los clientes validar nombres sin tener permisos de lectura globales.
+// ═════════════════════════════════════════════════════════════════════════════
+
+exports.checkUsernameAvailability = onCall({ region: 'us-central1' }, async (request) => {
+    const username = request.data?.username;
+    if (!username || typeof username !== 'string') {
+        throw new HttpsError('invalid-argument', 'Se requiere un nombre de usuario válido.');
+    }
+
+    try {
+        const snap = await db.collection('users')
+            .where('user.name', '==', username)
+            .limit(1)
+            .get();
+        
+        return { available: snap.empty };
+    } catch (e) {
+        console.error('Error al verificar disponibilidad de nombre:', e);
+        throw new HttpsError('internal', 'Error interno al verificar nombre.');
+    }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑥ getUserEmailByUsername
+//  Callable: obtiene el email asociado a un nombre de usuario para el login.
+//  Permite iniciar sesión con nombre de usuario sin exponer todos los emails.
+// ═════════════════════════════════════════════════════════════════════════════
+
+exports.getUserEmailByUsername = onCall({ region: 'us-central1' }, async (request) => {
+    const username = request.data?.username;
+    if (!username || typeof username !== 'string') {
+        throw new HttpsError('invalid-argument', 'Se requiere un nombre de usuario válido.');
+    }
+
+    try {
+        const snap = await db.collection('users')
+            .where('user.name', '==', username)
+            .limit(1)
+            .get();
+        
+        if (snap.empty) {
+            return { found: false };
+        }
+        
+        const email = snap.docs[0].data().user?.email;
+        return { found: true, email: email };
+    } catch (e) {
+        console.error('Error al buscar email por nombre de usuario:', e);
+        throw new HttpsError('internal', 'Error interno al buscar usuario.');
+    }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑦ createCheckoutSession
+//  Callable: crea una sesión de pago con Stripe o PayPal.
+// ═════════════════════════════════════════════════════════════════════════════
+
+const payments = require('./payments');
+exports.createCheckoutSession = payments.createCheckoutSession;
+exports.stripeWebhook = payments.stripeWebhook;
+exports.paypalWebhook = payments.paypalWebhook;

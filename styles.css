@@ -50,6 +50,7 @@ body {
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     transition: background 0.5s ease;
+    margin: 0; /* Asegurar que no haya márgenes que causen scroll innecesario */
 }
 
 .container {
@@ -97,6 +98,20 @@ body {
 }
 
 /* --- Premium Animated Theme Toggle Button --- */
+
+/* SweetAlert Custom Styles */
+.swal-button-custom {
+    border-radius: 12px !important;
+    font-weight: 700 !important;
+    padding: 12px 24px !important;
+    box-shadow: 0 4px 6px rgba(4, 159, 217, 0.3) !important;
+    transition: all 0.2s ease !important;
+}
+
+.swal-button-custom:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 6px 12px rgba(4, 159, 217, 0.4) !important;
+}
 .theme-toggle-animated {
     --size: 44px;
     --icon-fill: #FFD700;

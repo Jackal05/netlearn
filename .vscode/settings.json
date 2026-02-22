@@ -1,0 +1,11 @@
+{
+  "files.exclude": {
+    "**/functions/node_modules": true
+  },
+  "search.exclude": {
+    "**/functions/node_modules": true
+  },
+  "typescript.tsserver.watchOptions": {
+    "excludeDirectories": ["**/functions/node_modules"]
+  }
+}

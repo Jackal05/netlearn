@@ -79,7 +79,18 @@ class FirebaseDB {
     async _handleAuthChange(user) {
         if (user) {
             this._uid = user.uid;
-            await this._loadFromFirestore();
+            try {
+                await this._loadFromFirestore();
+                
+                // Update last login timestamp
+                this.data.user.lastLogin = Date.now();
+                this._scheduleSave();
+            } catch (e) {
+                console.error('Error crítico cargando datos, cerrando sesión:', e);
+                await auth.signOut();
+                this._uid = null;
+                this.data = this._deepCopy(DEFAULT_DATA);
+            }
         } else {
             this._uid = null;
             this.data  = this._deepCopy(DEFAULT_DATA);
@@ -95,20 +106,56 @@ class FirebaseDB {
     }
 
     async _loadFromFirestore() {
-        try {
-            const ref  = this._userRef();
-            if (!ref) return;
-            const snap = await ref.get();
-            if (snap.exists) {
-                const remote = snap.data();
-                // Merge con el schema por defecto para garantizar todos los campos
-                this.data = this._mergeWithDefault(remote);
-            } else {
-                // Primer login: guardar datos iniciales
-                await ref.set(this.data);
+        const ref  = this._userRef();
+        if (!ref) return;
+        const snap = await ref.get();
+        
+        // Guardar el nombre pre-configurado por registerUser (si existe)
+        const pendingName = this.data.user.name;
+
+        if (snap.exists) {
+            const remote = snap.data();
+            // Merge con el schema por defecto para garantizar todos los campos
+            this.data = this._mergeWithDefault(remote);
+            
+            // Sincronizar vidas regeneradas mientras el usuario estuvo offline
+            this.syncOfflineLives();
+            
+            // Si teníamos un nombre pendiente (de registerUser) y es diferente al remoto,
+            // significa que onUserCreated se adelantó y puso un nombre por defecto.
+            // Debemos sobreescribirlo con el nombre real que eligió el usuario.
+            if (pendingName && pendingName !== this.data.user.name) {
+                this.data.user.name = pendingName;
+                await ref.update({ 'user.name': pendingName });
             }
-        } catch (e) {
-            console.error('Error cargando datos de Firestore:', e);
+        } else {
+            // Primer login: guardar datos iniciales
+            const currentUser = auth.currentUser;
+            if (currentUser) {
+                let finalName = pendingName; // Puede venir pre-configurado por registerUser
+                
+                if (!finalName) {
+                    let baseName = currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : 'Usuario');
+                    finalName = baseName;
+
+                    // Check uniqueness
+                    try {
+                        const checkUsername = functions.httpsCallable('checkUsernameAvailability');
+                        const result = await checkUsername({ username: baseName });
+                        if (!result.data.available) {
+                            finalName = `${baseName}_${Math.floor(Math.random() * 10000)}`;
+                        }
+                    } catch (e) {
+                        console.warn("No se pudo verificar unicidad del nombre", e);
+                    }
+                }
+
+                this.data.user.name = finalName;
+                this.data.user.email = this.data.user.email || currentUser.email;
+                this.data.user.joinedDate = this.data.user.joinedDate || Date.now();
+                this.data.user.lastLogin = Date.now();
+            }
+            await ref.set(this.data, { merge: true });
         }
     }
 
@@ -122,7 +169,8 @@ class FirebaseDB {
         try {
             const ref = this._userRef();
             if (!ref) return;
-            await ref.set(this.data);
+            // Usar merge: true para no sobreescribir campos actualizados por Cloud Functions (ej. racha, plan)
+            await ref.set(this.data, { merge: true });
         } catch (e) {
             console.error('Error guardando en Firestore:', e);
         }
@@ -162,34 +210,29 @@ class FirebaseDB {
             return { success: false, errorCode: 'EMPTY_FIELDS' };
         }
 
-        // Verificar nombre duplicado (Firestore query)
+        // Verificar nombre duplicado (Cloud Function)
         try {
-            const nameTaken = await db.collection('users')
-                .where('user.name', '==', name)
-                .limit(1)
-                .get();
-            if (!nameTaken.empty) {
+            const checkUsername = functions.httpsCallable('checkUsernameAvailability');
+            const result = await checkUsername({ username: name });
+            if (!result.data.available) {
                 return { success: false, errorCode: 'NAME_EXISTS', field: 'name' };
             }
         } catch (e) {
+            console.warn("No se pudo verificar unicidad del nombre", e);
             // Si falla la query, continuar (las reglas de Firestore lo validarán)
         }
 
         try {
-            const cred = await auth.createUserWithEmailAndPassword(email, password);
-            const uid  = cred.user.uid;
-
-            // Construir datos iniciales del usuario
-            const newData = this._deepCopy(DEFAULT_DATA);
-            newData.user.name       = name;
-            newData.user.email      = email;
-            newData.user.joinedDate = Date.now();
-            newData.user.lastLogin  = Date.now();
-
-            await db.collection('users').doc(uid).set(newData);
+            // Pre-configurar el nombre en memoria para que _loadFromFirestore lo use
+            this.data.user.name = name;
+            
+            await auth.createUserWithEmailAndPassword(email, password);
+            // _handleAuthChange se dispara automáticamente y cargará los datos
+            
             return { success: true };
 
         } catch (e) {
+            this.data.user.name = null; // Limpiar en caso de error
             return this._mapAuthError(e, 'register');
         }
     }
@@ -206,15 +249,14 @@ class FirebaseDB {
         // Si parece un nombre (no contiene @), buscar email en Firestore
         if (!identifier.includes('@')) {
             try {
-                const snap = await db.collection('users')
-                    .where('user.name', '==', identifier)
-                    .limit(1)
-                    .get();
-                if (snap.empty) {
+                const getEmail = functions.httpsCallable('getUserEmailByUsername');
+                const result = await getEmail({ username: identifier });
+                if (!result.data.found) {
                     return { success: false, errorCode: 'USER_NOT_FOUND', field: 'identifier' };
                 }
-                email = snap.docs[0].data().user.email;
+                email = result.data.email;
             } catch (e) {
+                console.error("Error buscando email por nombre de usuario", e);
                 return { success: false, errorCode: 'USER_NOT_FOUND', field: 'identifier' };
             }
         }
@@ -225,6 +267,26 @@ class FirebaseDB {
             return { success: true };
         } catch (e) {
             return this._mapAuthError(e, 'login');
+        }
+    }
+
+    /**
+     * Autentica al usuario mediante su cuenta de Google (popup).
+     * Si es la primera vez, crea su documento en Firestore.
+     * @returns {Promise<{success: boolean, errorCode?: string}>}
+     */
+    async loginWithGoogle() {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        // Forzar selección de cuenta siempre (permite cambiar de cuenta Google)
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        try {
+            await auth.signInWithPopup(provider);
+            // _handleAuthChange se dispara automáticamente y cargará los datos
+            return { success: true };
+
+        } catch (e) {
+            return this._mapAuthError(e, 'google');
         }
     }
 
@@ -250,12 +312,15 @@ class FirebaseDB {
         try {
             // Verificar si el nuevo nombre ya existe (si cambió)
             if (newName !== this.data.user.name) {
-                const nameTaken = await db.collection('users')
-                    .where('user.name', '==', newName)
-                    .limit(1)
-                    .get();
-                if (!nameTaken.empty) {
-                    return { success: false, error: 'El nombre de usuario ya está en uso.' };
+                try {
+                    const checkUsername = functions.httpsCallable('checkUsernameAvailability');
+                    const result = await checkUsername({ username: newName });
+                    if (!result.data.available) {
+                        return { success: false, error: 'El nombre de usuario ya está en uso.' };
+                    }
+                } catch (e) {
+                    console.warn("No se pudo verificar unicidad del nombre", e);
+                    return { success: false, error: 'No se pudo verificar el nombre de usuario.' };
                 }
             }
 
@@ -295,6 +360,12 @@ class FirebaseDB {
             return { success: false, errorCode: 'WEAK_PASSWORD', field: 'password' };
         if (code === 'auth/too-many-requests')
             return { success: false, errorCode: 'TOO_MANY_ATTEMPTS', field: 'identifier' };
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request')
+            return { success: false, errorCode: 'POPUP_CLOSED' };
+        if (code === 'auth/account-exists-with-different-credential')
+            return { success: false, errorCode: 'ACCOUNT_EXISTS_DIFFERENT_CREDENTIAL' };
+        if (code === 'auth/popup-blocked')
+            return { success: false, errorCode: 'POPUP_BLOCKED' };
         return { success: false, errorCode: code || 'UNKNOWN_ERROR' };
     }
 
@@ -411,6 +482,27 @@ class FirebaseDB {
     setNextLifeRegen(timestamp) {
         this.data.stats.nextLifeRegen = timestamp;
         this._scheduleSave();
+    }
+
+    syncOfflineLives() {
+        if (this.data.stats.lives < 5 && this.data.stats.nextLifeRegen) {
+            const now = Date.now();
+            if (now >= this.data.stats.nextLifeRegen) {
+                // Calcular cuántos intervalos de 30 min pasaron desde que inició el timer
+                const timePassed = now - (this.data.stats.nextLifeRegen - 30 * 60 * 1000);
+                const livesEarned = Math.floor(timePassed / (30 * 60 * 1000));
+                
+                this.data.stats.lives = Math.min(5, this.data.stats.lives + livesEarned);
+                
+                if (this.data.stats.lives < 5) {
+                    const remainder = timePassed % (30 * 60 * 1000);
+                    this.data.stats.nextLifeRegen = now + (30 * 60 * 1000) - remainder;
+                } else {
+                    this.data.stats.nextLifeRegen = null;
+                }
+                this._scheduleSave();
+            }
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

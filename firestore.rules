@@ -17,9 +17,11 @@ service cloud.firestore {
 
       // Actualización: el usuario puede actualizar SU documento
       // No puede cambiar su propio email aquí (eso se hace via Auth)
+      // Tampoco puede cambiar su plan a 'pro' directamente (solo Cloud Functions)
       allow update: if request.auth != null
                     && request.auth.uid == userId
-                    && validUserData(request.resource.data);
+                    && validUserData(request.resource.data)
+                    && request.resource.data.user.plan == resource.data.user.plan;
 
       // Borrado: no permitido desde el cliente (solo Cloud Functions/Admin)
       allow delete: if false;

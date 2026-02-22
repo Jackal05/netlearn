@@ -16,8 +16,8 @@
  */
 
 const firebaseConfig = {
-    apiKey:            "AIzaSyB7Vh6z7DHy8OVo07p6MLz0_A3bWc2mAM0",
-    authDomain:        "netlearn-net-f0a15.firebaseapp.com",
+    apiKey:            "AIzaSyB7Vh6z7DHy0OVoO7p6MLz0_A3bWc2mAM0",
+    authDomain:        "netlearn.net",
     projectId:         "netlearn-net-f0a15",
     storageBucket:     "netlearn-net-f0a15.firebasestorage.app",
     messagingSenderId: "712407132181",
@@ -30,12 +30,12 @@ firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db   = firebase.firestore();
 
-// Habilitar persistencia offline (opcional pero recomendado)
+// Habilitar persistencia offline
 db.enablePersistence({ synchronizeTabs: true }).catch(err => {
     if (err.code === 'failed-precondition') {
-        console.warn('Persistencia offline deshabilitada: múltiples pestañas abiertas.');
+        // Múltiples pestañas abiertas — solo una puede tener persistencia activa
     } else if (err.code === 'unimplemented') {
-        console.warn('Persistencia offline no soportada en este navegador.');
+        // Navegador no soporta IndexedDB (ej: modo incógnito en Safari)
     }
 });
 

@@ -2,6 +2,42 @@
 let currentModule = 0;
 // Points, Streak, Lives, CompletedLessons, UserName are now managed by DB
 
+/**
+ * Muestra una alerta personalizada con un diseño moderno y consistente.
+ * @param {string} title - Título de la alerta
+ * @param {string} text - Mensaje de la alerta
+ * @param {string} type - 'success', 'error', 'warning', 'info'
+ */
+function showCustomAlert(title, text, type = 'info') {
+    const config = {
+        success: { icon: 'fa-check', color: '#10b981', bg: 'rgba(16, 185, 129, 0.1)', border: 'rgba(16, 185, 129, 0.2)' },
+        error:   { icon: 'fa-exclamation-triangle', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.1)', border: 'rgba(239, 68, 68, 0.2)' },
+        warning: { icon: 'fa-exclamation', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)', border: 'rgba(245, 158, 11, 0.2)' },
+        info:    { icon: 'fa-info', color: '#049FD9', bg: 'rgba(4, 159, 217, 0.1)', border: 'rgba(4, 159, 217, 0.2)' }
+    };
+    
+    const style = config[type] || config.info;
+    
+    return Swal.fire({
+        html: `
+            <div style="text-align: center; padding: 10px 0;">
+                <div style="width: 70px; height: 70px; background: ${style.bg}; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; border: 2px solid ${style.border};">
+                    <i class="fas ${style.icon}" style="font-size: 30px; color: ${style.color};"></i>
+                </div>
+                <h2 style="font-size: 24px; font-weight: 800; color: var(--heading-color); margin-bottom: 12px; letter-spacing: -0.5px;">${title}</h2>
+                <p style="font-size: 15px; color: var(--text-muted); line-height: 1.6; margin-bottom: 0;">${text}</p>
+            </div>
+        `,
+        showConfirmButton: type !== 'success',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: style.color,
+        timer: type === 'success' ? 2500 : undefined,
+        customClass: {
+            popup: 'manage-pro-popup'
+        }
+    });
+}
+
 // --- Placement Test Logic ---
 const PLACEMENT_QUESTIONS = [
     // --- Fundamentos (M1) ---
@@ -180,15 +216,51 @@ function skipPlacementTest() {
         const loading = document.getElementById('placement-loading');
         if (loading) loading.style.display = 'block';
 
-        // Recargar la página automáticamente después de 1.5 segundos
-        // Esto asegura que el estado se limpie y el dashboard cargue correctamente
+        // En lugar de recargar la página, ocultamos el test y mostramos el dashboard
         setTimeout(() => {
-            window.location.reload();
+            const placementView = document.getElementById('placement-view');
+            const dashboard = document.getElementById('app-dashboard');
+
+            if (placementView) {
+                placementView.classList.add('fade-out');
+
+                // Mostrar dashboard debajo mientras se desvanece el overlay
+                if (dashboard) {
+                    dashboard.style.display = 'block';
+                    dashboard.classList.add('fade-in');
+                    
+                    // Asegurar que el header esté visible al mostrar el dashboard
+                    const dashboardHeader = document.getElementById('dashboard-header');
+                    if (dashboardHeader) dashboardHeader.style.display = 'flex';
+                }
+
+                setTimeout(() => {
+                    placementView.style.display = 'none';
+                    placementView.classList.remove('fade-out');
+
+                    // Refresh lesson list to show content
+                    renderLessonList();
+                    updateStatsDisplay();
+                    updateUserInterface(); // Actualizar nombres en la UI
+
+                    // Asegurar dashboard visible
+                    if (dashboard) {
+                        dashboard.style.display = 'block';
+                        dashboard.classList.remove('fade-in');
+                    }
+                }, 500);
+            }
         }, 1500);
     } catch (e) {
         console.error("Error in skip:", e);
         // Fallback inmediato
-        window.location.reload();
+        const placementView = document.getElementById('placement-view');
+        if (placementView) placementView.style.display = 'none';
+        document.getElementById('app-dashboard').style.display = 'block';
+        
+        // Asegurar que el header esté visible
+        const dashboardHeader = document.getElementById('dashboard-header');
+        if (dashboardHeader) dashboardHeader.style.display = 'flex';
     }
 }
 
@@ -349,6 +421,7 @@ document.addEventListener('DOMContentLoaded', () => {
         checkUserSession();
         updateStatsDisplay();
         renderLessonList();
+        checkPaymentStatus(); // Verificar si venimos de un pago exitoso
 
         // Start life regeneration timer loop
         setInterval(checkLifeRegeneration, 1000);
@@ -380,14 +453,22 @@ document.addEventListener('DOMContentLoaded', () => {
  */
 function checkUserSession() {
     const loginView = document.getElementById('login-view');
+    const loadingView = document.getElementById('loading-view');
 
     // Con Firebase Auth, DB.isLoggedIn() es la fuente de verdad
     if (DB.isLoggedIn()) {
+        // Ocultar login inmediatamente sin animaciones para evitar parpadeos
         loginView.style.display = 'none';
+        loginView.style.opacity = '0';
+        
+        // Mostrar pantalla de carga inmediatamente
+        loadingView.style.display = 'flex';
+        
         startLoadingSequence();
     } else {
         loginView.style.display = 'flex';
-        document.getElementById('loading-view').style.display = 'none';
+        loginView.style.opacity = '1';
+        loadingView.style.display = 'none';
         document.getElementById('app-dashboard').style.display = 'none';
     }
 }
@@ -593,6 +674,35 @@ function showLogin(e) {
     if (loginPassword) loginPassword.classList.remove('input-error');
 }
 
+/**
+ * Inicia sesión con Google mediante popup de Firebase Auth
+ */
+async function loginWithGoogle() {
+    const result = await DB.loginWithGoogle();
+
+    if (result.success) {
+        handleSuccessfulLogin();
+        return;
+    }
+
+    // El usuario simplemente cerró el popup — no mostrar error
+    if (result.errorCode === 'POPUP_CLOSED') return;
+
+    let msg = 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
+    if (result.errorCode === 'ACCOUNT_EXISTS_DIFFERENT_CREDENTIAL') {
+        msg = 'Ya existe una cuenta con este correo. Usa tu contraseña para iniciar sesión.';
+    } else if (result.errorCode === 'POPUP_BLOCKED') {
+        msg = 'El navegador bloqueó la ventana emergente. Permite las ventanas emergentes para este sitio e inténtalo de nuevo.';
+    }
+
+    showCustomAlert('Error con Google', msg, 'error');
+}
+
+// Exponer al scope global para los onclick del HTML
+if (typeof window !== 'undefined') {
+    window.loginWithGoogle = loginWithGoogle;
+}
+
 function forgotPassword(e) {
     if (e) e.preventDefault();
     Swal.fire({
@@ -605,41 +715,43 @@ function forgotPassword(e) {
         cancelButtonText: 'Cancelar',
         confirmButtonColor: '#049FD9',
         validationMessage: 'Por favor ingresa un correo válido'
-    }).then((result) => {
+    }).then(async (result) => {
         if (result.isConfirmed) {
-            Swal.fire({
-                icon: 'success',
-                title: '¡Correo enviado!',
-                text: `Hemos enviado un enlace de recuperación a ${result.value}`,
-                confirmButtonColor: '#10B981'
-            });
+            try {
+                await auth.sendPasswordResetEmail(result.value);
+                showCustomAlert('¡Correo enviado!', `Hemos enviado un enlace de recuperación a ${result.value}`, 'success');
+            } catch (e) {
+                showCustomAlert('Error', 'No se pudo enviar el correo. Verifica que la dirección sea correcta.', 'error');
+            }
         }
     });
 }
 
 function resetPasswordLoggedIn() {
     const user = DB.data.user;
-    if (!user || !user.email) {
-        Swal.fire('Error', 'No se pudo obtener el correo del usuario.', 'error');
+    const email = (user && user.email) ? user.email : (auth.currentUser ? auth.currentUser.email : null);
+
+    if (!email) {
+        showCustomAlert('Error', 'No se pudo obtener el correo del usuario.', 'error');
         return;
     }
 
     Swal.fire({
         title: '¿Restablecer contraseña?',
-        text: `Enviaremos un enlace de recuperación a ${user.email}`,
+        text: `Enviaremos un enlace de recuperación a ${email}`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonText: 'Enviar enlace',
         cancelButtonText: 'Cancelar',
         confirmButtonColor: '#049FD9'
-    }).then((result) => {
+    }).then(async (result) => {
         if (result.isConfirmed) {
-            Swal.fire({
-                icon: 'success',
-                title: '¡Enlace enviado!',
-                text: 'Revisa tu bandeja de entrada para continuar.',
-                confirmButtonColor: '#10B981'
-            });
+            try {
+                await auth.sendPasswordResetEmail(email);
+                showCustomAlert('¡Enlace enviado!', 'Revisa tu bandeja de entrada para continuar.', 'success');
+            } catch (e) {
+                showCustomAlert('Error', 'No se pudo enviar el correo. Intenta de nuevo más tarde.', 'error');
+            }
         }
     });
 }
@@ -653,7 +765,7 @@ function startLoadingSequence() {
 
     updateUserInterface(); // Set names
 
-    // Simulate network
+    // Simulate network (reducido de 1500ms a 500ms)
     setTimeout(() => {
         // Check for placement test BEFORE showing dashboard
         if (checkPlacementStatus()) {
@@ -676,8 +788,8 @@ function startLoadingSequence() {
             // Asegurar que el header esté visible al mostrar el dashboard
             const dashboardHeader = document.getElementById('dashboard-header');
             if (dashboardHeader) dashboardHeader.style.display = 'flex';
-        }, 500);
-    }, 1500); // 1.5s loading
+        }, 300); // Reducido de 500ms a 300ms para la transición
+    }, 500); // 0.5s loading
 }
 
 /**
@@ -688,7 +800,7 @@ function startLoadingSequence() {
  * - Lecciones completadas
  */
 function updateUserInterface() {
-    const name = DB.getUserName();
+    const name = DB.getUserName() || (auth.currentUser ? auth.currentUser.displayName : 'Usuario');
 
     const headerName = document.getElementById('header-username');
     if (headerName) headerName.textContent = name;
@@ -715,8 +827,6 @@ function toggleProfile() {
             cancelButtonColor: '#64748b',
             confirmButtonText: 'Sí, salir',
             cancelButtonText: 'Cancelar'
-        }).then((result) => {
-            confirmButtonText: 'Sí, salir'
         }).then((result) => {
             if (result.isConfirmed) {
                 returnToLessons();
@@ -756,8 +866,17 @@ function updateProfileStats() {
     const profileName = document.getElementById('profile-name');
     const profileEmail = document.getElementById('profile-email');
     
-    if (profileName) profileName.textContent = user.name || 'Usuario';
-    if (profileEmail) profileEmail.textContent = user.email || 'Sin correo registrado';
+    // Obtener el nombre del usuario, si no existe en DB.data.user.name, intentar obtenerlo de auth.currentUser
+    let displayName = user.name;
+    let displayEmail = user.email;
+    
+    if (typeof auth !== 'undefined' && auth.currentUser) {
+        if (!displayName) displayName = auth.currentUser.displayName || auth.currentUser.email.split('@')[0];
+        if (!displayEmail) displayEmail = auth.currentUser.email;
+    }
+    
+    if (profileName) profileName.textContent = displayName || 'Usuario';
+    if (profileEmail) profileEmail.textContent = displayEmail || 'Sin correo registrado';
 
     // Mostrar badge de plan en perfil
     const planBadge = document.getElementById('profile-plan-badge');
@@ -776,15 +895,24 @@ function updateProfileStats() {
 function editProfile() {
     const user = DB.data.user;
     
+    // Obtener el nombre del usuario, si no existe en DB.data.user.name, intentar obtenerlo de auth.currentUser
+    let displayName = user.name;
+    let displayEmail = user.email;
+    
+    if (typeof auth !== 'undefined' && auth.currentUser) {
+        if (!displayName) displayName = auth.currentUser.displayName || auth.currentUser.email.split('@')[0];
+        if (!displayEmail) displayEmail = auth.currentUser.email;
+    }
+    
     Swal.fire({
         title: 'Editar Perfil',
         html: `
             <div style="text-align: left; margin-top: 10px;">
                 <label style="display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-color); font-size: 14px;">Nombre completo</label>
-                <input id="edit-name" class="swal2-input" style="width: 100%; margin: 0 0 20px; box-sizing: border-box;" value="${user.name || ''}" placeholder="Tu nombre">
+                <input id="edit-name" class="swal2-input" style="width: 100%; margin: 0 0 20px; box-sizing: border-box;" value="${displayName || ''}" placeholder="Tu nombre">
                 
                 <label style="display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-color); font-size: 14px;">Correo electrónico</label>
-                <input id="edit-email" type="email" class="swal2-input" style="width: 100%; margin: 0; box-sizing: border-box;" value="${user.email || ''}" placeholder="tu@email.com">
+                <input id="edit-email" type="email" class="swal2-input" style="width: 100%; margin: 0; box-sizing: border-box;" value="${displayEmail || ''}" placeholder="tu@email.com">
             </div>
         `,
         showCancelButton: true,
@@ -813,18 +941,13 @@ function editProfile() {
             
             return { name, email };
         }
-    }).then((result) => {
+    }).then(async (result) => {
         if (result.isConfirmed) {
-            // Actualizar datos en la "base de datos"
-            const updateResult = DB.updateUserProfile(result.value.name, result.value.email);
+            // Actualizar datos en la base de datos (await porque es async)
+            const updateResult = await DB.updateUserProfile(result.value.name, result.value.email);
             
             if (!updateResult.success) {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error',
-                    text: updateResult.error,
-                    confirmButtonColor: '#ef4444'
-                });
+                showCustomAlert('No se pudo actualizar', updateResult.error, 'error');
                 return;
             }
             
@@ -832,14 +955,7 @@ function editProfile() {
             updateProfileStats();
             updateUserInterface(); // Actualiza el nombre en el header del dashboard
             
-            Swal.fire({
-                icon: 'success',
-                title: '¡Perfil actualizado!',
-                text: 'Tus datos se han guardado correctamente.',
-                confirmButtonColor: '#10b981',
-                timer: 2000,
-                showConfirmButton: false
-            });
+            showCustomAlert('¡Perfil actualizado!', 'Tus datos se han guardado correctamente.', 'success');
         }
     });
 }
@@ -858,7 +974,10 @@ function logoutUser() {
         confirmButtonColor: '#ef4444',
         cancelButtonColor: '#64748b',
         confirmButtonText: 'Sí, cerrar sesión',
-        cancelButtonText: 'Cancelar'
+        cancelButtonText: 'Cancelar',
+        customClass: {
+            popup: 'manage-pro-popup'
+        }
     }).then((result) => {
         if (result.isConfirmed) {
             DB.logout().then(() => location.reload());
@@ -1356,24 +1475,9 @@ function buyNodes(amount, price) {
 
                 <div class="checkout-methods">
                     <p class="methods-title">Selecciona tu método de pago</p>
-                    
-                    <label class="payment-method">
-                        <input type="radio" name="payment-nodes" value="card" checked>
-                        <div class="method-content">
-                            <div class="method-info">
-                                <i class="far fa-credit-card method-icon"></i>
-                                <span>Tarjeta de Crédito / Débito</span>
-                            </div>
-                            <div class="method-brands">
-                                <i class="fab fa-cc-visa"></i>
-                                <i class="fab fa-cc-mastercard"></i>
-                                <i class="fab fa-cc-amex"></i>
-                            </div>
-                        </div>
-                    </label>
 
                     <label class="payment-method">
-                        <input type="radio" name="payment-nodes" value="paypal">
+                        <input type="radio" name="payment-nodes" value="paypal" checked>
                         <div class="method-content">
                             <div class="method-info">
                                 <i class="fab fa-paypal method-icon" style="color: #00457C;"></i>
@@ -1406,52 +1510,43 @@ function buyNodes(amount, price) {
 /**
  * Procesa el pago de nodos
  */
-function processNodesPayment(amount) {
+async function processNodesPayment(amount) {
     const paymentMethod = document.querySelector('input[name="payment-nodes"]:checked').value;
     
-    // TODO: Integrar con backend (Stripe/PayPal)
-    // 1. Hacer petición POST a /api/checkout/nodes con el método seleccionado
-    // 2. Recibir URL de sesión de pago
-    // 3. Redirigir al usuario a la pasarela
-    // 4. El backend actualizará los nodos mediante un webhook tras el pago exitoso
-    
-    // Simulación de carga
+    let productId;
+    if (amount === 500) productId = 'nodes_500';
+    else if (amount === 2000) productId = 'nodes_2000';
+    else if (amount === 5000) productId = 'nodes_5000';
+    else {
+        showCustomAlert('Error', 'Paquete de nodos no válido.', 'error');
+        return;
+    }
+
     Swal.fire({
-        title: 'Procesando pago...',
-        html: 'Por favor espera mientras conectamos con el banco.',
+        title: 'Redirigiendo...',
+        html: 'Preparando pasarela de pago segura...',
         allowOutsideClick: false,
         didOpen: () => {
             Swal.showLoading();
         }
     });
 
-    setTimeout(() => {
-        DB.addNodes(amount);
-        updateStatsDisplay();
-        
-        Swal.fire({
-            html: `
-                <div style="text-align: center; padding: 10px 0;">
-                    <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(139, 92, 246, 0.4);">
-                        <i class="fas fa-gem" style="font-size: 40px; color: white;"></i>
-                    </div>
-                    <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">¡Compra Exitosa!</h2>
-                    <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Has adquirido <b>${amount} Nodos</b> correctamente.</p>
-                </div>
-            `,
-            showConfirmButton: true,
-            confirmButtonText: 'Volver a la tienda',
-            confirmButtonColor: '#8b5cf6',
-            customClass: {
-                popup: 'premium-success-popup',
-                confirmButton: 'btn-premium-success'
-            },
-            width: '450px',
-            padding: '30px'
-        }).then(() => {
-            showStoreModal();
+    try {
+        const createCheckoutSession = firebase.functions().httpsCallable('createCheckoutSession');
+        const result = await createCheckoutSession({
+            productId: productId,
+            provider: paymentMethod === 'card' ? 'stripe' : 'paypal'
         });
-    }, 1500);
+
+        if (result.data && result.data.url) {
+            window.location.href = result.data.url;
+        } else {
+            throw new Error('No se recibió URL de pago');
+        }
+    } catch (error) {
+        console.error('Error al crear sesión de pago de nodos:', error);
+        showCustomAlert('Error', 'No se pudo iniciar la sesión de pago. Inténtalo de nuevo.', 'error');
+    }
 }
 
 // Expose to window for inline calls
@@ -1600,24 +1695,9 @@ function activatePro() {
 
                 <div class="checkout-methods">
                     <p class="methods-title">Selecciona tu método de pago</p>
-                    
-                    <label class="payment-method">
-                        <input type="radio" name="payment" value="card" checked>
-                        <div class="method-content">
-                            <div class="method-info">
-                                <i class="far fa-credit-card method-icon"></i>
-                                <span>Tarjeta de Crédito / Débito</span>
-                            </div>
-                            <div class="method-brands">
-                                <i class="fab fa-cc-visa"></i>
-                                <i class="fab fa-cc-mastercard"></i>
-                                <i class="fab fa-cc-amex"></i>
-                            </div>
-                        </div>
-                    </label>
 
                     <label class="payment-method">
-                        <input type="radio" name="payment" value="paypal">
+                        <input type="radio" name="payment" value="paypal" checked>
                         <div class="method-content">
                             <div class="method-info">
                                 <i class="fab fa-paypal method-icon" style="color: #00457C;"></i>
@@ -1682,8 +1762,10 @@ function activatePro() {
 /**
  * Procesa el pago o el código promocional
  */
-function processPayment() {
+async function processPayment() {
     const paymentMethod = document.querySelector('input[name="payment"]:checked').value;
+    const selectedPlan = document.querySelector('input[name="billing"]:checked')?.value || 'annual';
+    const productId = selectedPlan === 'annual' ? 'pro_annual' : 'pro_monthly';
     
     if (paymentMethod === 'promo') {
         const code = document.getElementById('promo-input').value.trim().toUpperCase();
@@ -1722,31 +1804,35 @@ function processPayment() {
                 padding: '30px'
             });
         } else {
-            Swal.fire({
-                icon: 'error',
-                title: 'Código inválido',
-                text: 'El código ingresado no es válido.',
-                confirmButtonColor: '#049FD9'
-            });
+            showCustomAlert('Código inválido', 'El código ingresado no es válido.', 'error');
         }
     } else {
-        // Simulación de redirección a pasarela de pago (Stripe/PayPal)
+        // Redirección a pasarela de pago (Stripe/PayPal)
         Swal.fire({
             title: 'Redirigiendo...',
             html: 'Preparando pasarela de pago segura...',
-            timer: 2000,
-            timerProgressBar: true,
+            allowOutsideClick: false,
             didOpen: () => {
                 Swal.showLoading();
             }
-        }).then(() => {
-            Swal.fire({
-                icon: 'info',
-                title: 'Integración Pendiente',
-                text: `Aquí se redirigiría al usuario a la pasarela de ${paymentMethod === 'paypal' ? 'PayPal' : 'Stripe'} para completar el pago.`,
-                confirmButtonColor: '#3b82f6'
-            });
         });
+
+        try {
+            const createCheckoutSession = firebase.functions().httpsCallable('createCheckoutSession');
+            const result = await createCheckoutSession({
+                productId: productId,
+                provider: paymentMethod === 'card' ? 'stripe' : 'paypal'
+            });
+
+            if (result.data && result.data.url) {
+                window.location.href = result.data.url;
+            } else {
+                throw new Error('No se recibió URL de pago');
+            }
+        } catch (error) {
+            console.error('Error al crear sesión de pago:', error);
+            showCustomAlert('Error', 'No se pudo iniciar la sesión de pago. Inténtalo de nuevo.', 'error');
+        }
     }
 }
 
@@ -1828,23 +1914,7 @@ function confirmCancelSubscription() {
             updateProfileStats(); // Actualizar vista de perfil si está abierta
             renderLessonList();
             
-            Swal.fire({
-                html: `
-                    <div style="text-align: center; padding: 10px 0;">
-                        <div style="width: 70px; height: 70px; background: rgba(239, 68, 68, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; border: 2px solid rgba(239, 68, 68, 0.2);">
-                            <i class="fas fa-user-minus" style="font-size: 30px; color: #ef4444;"></i>
-                        </div>
-                        <h2 style="font-size: 24px; font-weight: 800; color: var(--heading-color); margin-bottom: 12px; letter-spacing: -0.5px;">Suscripción Cancelada</h2>
-                        <p style="font-size: 15px; color: var(--text-muted); line-height: 1.6; margin-bottom: 0;">Tu plan ha vuelto a la versión gratuita. Esperamos verte de nuevo pronto en NetLearn Pro.</p>
-                    </div>
-                `,
-                showConfirmButton: true,
-                confirmButtonText: 'Entendido',
-                confirmButtonColor: '#64748b',
-                customClass: {
-                    popup: 'manage-pro-popup'
-                }
-            });
+            showCustomAlert('Suscripción Cancelada', 'Tu plan ha vuelto a la versión gratuita. Esperamos verte de nuevo pronto en NetLearn Pro.', 'error');
         }
     });
 }
@@ -1861,13 +1931,7 @@ function startLesson(lesson) {
     }
 
     if (!DB.isPro() && DB.getLives() <= 0) {
-        Swal.fire({
-            title: '¡Sin vidas!',
-            text: 'Espera a que se recarguen para seguir aprendiendo 💔',
-            icon: 'error',
-            confirmButtonText: 'Entendido',
-            confirmButtonColor: '#049FD9'
-        });
+        showCustomAlert('¡Sin vidas!', 'Espera a que se recarguen para seguir aprendiendo 💔', 'error');
         return;
     }
 
@@ -1902,6 +1966,12 @@ function startLesson(lesson) {
     // Reset Screens
     document.getElementById('completion-screen').classList.remove('show');
     document.getElementById('exercise-content').style.display = 'block';
+
+    sessionStorage.setItem('activeLessonState', JSON.stringify({ 
+        lessonId: currentActiveLesson.id, 
+        index: currentExerciseIndex,
+        points: currentLessonPoints
+    }));
 
     renderExercise();
     updateProgress();
@@ -1942,6 +2012,7 @@ function exitLesson() {
 
 function returnToLessons() {
     currentActiveLesson = null;
+    sessionStorage.removeItem('activeLessonState');
     document.getElementById('lesson-view').style.display = 'none';
     document.getElementById('lesson-list-view').style.display = 'block';
 
@@ -2025,16 +2096,6 @@ function renderExercise() {
 
     let contentHTML = '';
 
-    // Add retry banner if applicable
-    // console.log("Render Exercise:", exercise.question, "isRetry:", exercise.isRetry);
-    if (exercise.isRetry) {
-        contentHTML += `
-            <div class="retry-banner">
-                <i class="fas fa-history"></i> Repasando error anterior
-            </div>
-        `;
-    }
-
     if (exercise.type === 'theory') {
         contentHTML = `
             <div class="theory-card">
@@ -2062,6 +2123,15 @@ function renderExercise() {
         `;
     }
 
+    // Añadir banner de reintento al inicio del contenido (fuente única)
+    if (exercise.isRetry) {
+        contentHTML = `
+            <div class="retry-banner">
+                <i class="fas fa-history"></i> Repasando error anterior
+            </div>
+        ` + contentHTML;
+    }
+
     // Render Logic
     contentDiv.innerHTML = `
         ${contentHTML}
@@ -2087,21 +2157,6 @@ function renderExercise() {
         });
     }
 
-    // Force banner render if needed (Emergency fix)
-    if (exercise.isRetry) {
-        // console.log("Forcing retry banner render");
-        const banner = document.createElement('div');
-        banner.className = 'retry-banner';
-        banner.innerHTML = '<i class="fas fa-history"></i> Repasando error anterior';
-
-        // Insert before the question text or theory card
-        const qContainer = contentDiv.querySelector('.question-container') || contentDiv.querySelector('.theory-card');
-        if (qContainer) {
-            qContainer.parentNode.insertBefore(banner, qContainer);
-        } else {
-            contentDiv.prepend(banner);
-        }
-    }
 }
 
 function selectOption(index) {
@@ -2211,7 +2266,7 @@ function checkAnswer() {
 
             updateStatsDisplay();
 
-            const livesDisplay = document.getElementById('lives-display');
+            const livesDisplay = document.getElementById('energy-display');
 
             if (livesDisplay) {
                 livesDisplay.classList.add('shake');
@@ -2253,15 +2308,7 @@ function checkAnswer() {
                                 DB.regenerateLife();
                             }
                             updateStatsDisplay();
-                            Swal.fire({
-                                title: '¡Energía recargada!',
-                                html: `<p>⚡ Tienes 5 energías de nuevo.</p><p style="color:#00C8FF;">Te quedan <b>${spend.remaining} Nodos</b>.</p>`,
-                                icon: 'success',
-                                confirmButtonText: 'Continuar',
-                                confirmButtonColor: '#00C8FF',
-                                timer: 2500,
-                                timerProgressBar: true
-                            });
+                            showCustomAlert('¡Energía recargada!', `⚡ Tienes 5 energías de nuevo.<br><span style="color:#00C8FF;">Te quedan <b>${spend.remaining} Nodos</b>.</span>`, 'success');
                         }
                     } else {
                         returnToLessons();
@@ -2289,6 +2336,11 @@ function previousExercise() {
 function nextExercise() {
     currentExerciseIndex++;
     if (currentExerciseIndex < currentActiveLesson.exercises.length) {
+        sessionStorage.setItem('activeLessonState', JSON.stringify({ 
+            lessonId: currentActiveLesson.id, 
+            index: currentExerciseIndex,
+            points: currentLessonPoints
+        }));
         renderExercise();
         updateProgress();
         updateExerciseCounter();
@@ -2298,6 +2350,7 @@ function nextExercise() {
 }
 
 function completeLesson() {
+    sessionStorage.removeItem('activeLessonState');
     // Force progress bar to 100%
     const fill = document.getElementById('progress-fill');
     if (fill) fill.style.width = '100%';
@@ -2374,4 +2427,104 @@ function initTheme() {
 }
 
 // Initialize theme on load
-document.addEventListener('DOMContentLoaded', initTheme);
+document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
+    
+    // Resume lesson if page was refreshed
+    const savedState = sessionStorage.getItem('activeLessonState');
+    if (savedState) {
+        try {
+            const state = JSON.parse(savedState);
+            // Wait for DB to be ready before resuming
+            DB.onReady((isLoggedIn) => {
+                if (isLoggedIn) {
+                    // Find the lesson object
+                    let lessonToResume = null;
+                    for (const mod of MODULES) {
+                        const found = mod.lessons.find(l => l.id === state.lessonId);
+                        if (found) {
+                            lessonToResume = found;
+                            break;
+                        }
+                    }
+                    
+                    if (lessonToResume) {
+                        // Re-initialize lesson state
+                        currentActiveLesson = structuredClone(lessonToResume);
+                        currentExerciseIndex = state.index;
+                        currentLessonPoints = state.points;
+                        lessonStartTime = Date.now();
+                        initialExerciseCount = lessonToResume.exercises.filter(ex => ex.type !== 'theory').length;
+                        currentActiveLesson.originalTotal = lessonToResume.exercises.length;
+                        correctFirstTryCount = 0; // Reset accuracy for resumed session
+                        
+                        // Switch views
+                        document.getElementById('app-dashboard').style.display = 'block';
+                        document.getElementById('lesson-list-view').style.display = 'none';
+                        document.getElementById('lesson-view').style.display = 'block';
+                        
+                        const dashboardHeader = document.getElementById('dashboard-header');
+                        if (dashboardHeader) dashboardHeader.style.display = 'none';
+                        
+                        const titleNav = document.getElementById('lesson-title-nav');
+                        if (titleNav) titleNav.textContent = lessonToResume.title;
+                        
+                        document.getElementById('completion-screen').classList.remove('show');
+                        document.getElementById('exercise-content').style.display = 'block';
+                        
+                        renderExercise();
+                        updateProgress();
+                        updateExerciseCounter();
+                    }
+                }
+            });
+        } catch (e) {
+            console.error("Error resuming lesson", e);
+            sessionStorage.removeItem('activeLessonState');
+        }
+    }
+});
+
+/**
+ * Verifica si la URL contiene parámetros de éxito o cancelación de pago
+ */
+function checkPaymentStatus() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const paymentStatus = urlParams.get('payment');
+
+    if (paymentStatus === 'success') {
+        // Limpiar la URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+        
+        // Mostrar mensaje de éxito
+        Swal.fire({
+            html: `
+                <div style="text-align: center; padding: 10px 0;">
+                    <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(16, 185, 129, 0.4);">
+                        <i class="fas fa-check" style="font-size: 40px; color: white;"></i>
+                    </div>
+                    <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">¡Pago Exitoso!</h2>
+                    <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Tu transacción se ha completado correctamente. Los cambios pueden tardar unos segundos en reflejarse.</p>
+                </div>
+            `,
+            showConfirmButton: true,
+            confirmButtonText: 'Continuar',
+            confirmButtonColor: '#10b981',
+            customClass: {
+                popup: 'premium-success-popup',
+                confirmButton: 'btn-premium-success'
+            },
+            width: '450px',
+            padding: '30px'
+        }).then(() => {
+            // Forzar actualización de la UI
+            updateStatsDisplay();
+            renderLessonList();
+        });
+    } else if (paymentStatus === 'cancel') {
+        // Limpiar la URL
+        window.history.replaceState({}, document.title, window.location.pathname);
+        
+        showCustomAlert('Pago Cancelado', 'Has cancelado el proceso de pago.', 'info');
+    }
+}
