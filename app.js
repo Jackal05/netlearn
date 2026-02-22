@@ -1572,6 +1572,7 @@ function showStoreModal() {
     Swal.fire({
         html: `
             <div class="store-modal-container">
+                <button class="modal-close-btn" onclick="Swal.close()" aria-label="Cerrar">&times;</button>
                 <div class="store-header">
                     <h2>Tienda de <span style="color: #00D4E8;">Nodos</span></h2>
                     <p>Adquiere nodos para desbloquear lecciones y personalizar tu experiencia.</p>
@@ -1631,13 +1632,12 @@ function showStoreModal() {
             </div>
         `,
         showConfirmButton: false,
-        showCloseButton: true,
+        showCloseButton: false,
         width: '850px',
         background: 'var(--card-bg)',
         color: 'var(--text-color)',
         customClass: {
-            popup: 'store-popup',
-            closeButton: 'premium-close-btn'
+            popup: 'store-popup'
         }
     });
 }
@@ -1689,10 +1689,9 @@ function buyNodes(amount, price) {
             </div>
         `,
         showConfirmButton: false,
-        showCloseButton: true,
+        showCloseButton: false,
         customClass: {
-            popup: 'checkout-popup',
-            closeButton: 'checkout-close-btn'
+            popup: 'checkout-popup'
         },
         width: '550px',
         padding: '0',
@@ -1756,6 +1755,7 @@ function showUpgradeModal() {
     Swal.fire({
         html: `
             <div class="premium-modal-container">
+                <button class="modal-close-btn" onclick="Swal.close()" aria-label="Cerrar">&times;</button>
                 <!-- Lado Izquierdo: Beneficios -->
                 <div class="premium-features-section">
                     <div class="premium-header-left">
@@ -1845,10 +1845,9 @@ function showUpgradeModal() {
             </div>
         `,
         showConfirmButton: false,
-        showCloseButton: true,
+        showCloseButton: false,
         customClass: {
-            popup: 'premium-popup',
-            closeButton: 'premium-close-btn'
+            popup: 'premium-popup'
         },
         width: '980px',
         padding: '0',
@@ -1869,6 +1868,7 @@ function activatePro() {
     Swal.fire({
         html: `
             <div class="checkout-modal">
+                <button class="modal-close-btn" onclick="Swal.close()" aria-label="Cerrar">&times;</button>
                 <div class="checkout-header">
                     <div class="checkout-icon"><i class="fas fa-lock"></i></div>
                     <h2>Pago Seguro</h2>
@@ -1911,7 +1911,7 @@ function activatePro() {
                 </div>
 
                 <div id="promo-container" class="promo-container" style="display: none;">
-                    <input id="promo-input" class="promo-input" placeholder="Ingresa tu código (ej: NETLPRO)">
+                    <input id="promo-input" class="promo-input" placeholder="Ingresa tu código promocional">
                 </div>
 
                 <div class="checkout-footer">
@@ -1923,14 +1923,14 @@ function activatePro() {
             </div>
         `,
         showConfirmButton: false,
-        showCloseButton: true,
+        showCloseButton: false,
         customClass: {
-            popup: 'checkout-popup',
-            closeButton: 'checkout-close-btn'
+            popup: 'checkout-popup'
         },
         width: '550px',
         padding: '0',
         background: 'transparent',
+        backdrop: false,
         didOpen: () => {
             // Lógica para mostrar/ocultar el input del código promocional
             const radios = document.querySelectorAll('input[name="payment"]');

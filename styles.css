@@ -3144,6 +3144,7 @@ h2 {
     gap: 20px;
     padding: 10px;
     text-align: left;
+    position: relative;
 }
 
 .store-header {
@@ -3373,13 +3374,40 @@ h2 {
 .premium-popup {
     border-radius: 24px !important;
     padding: 0 !important;
-    overflow: visible !important; /* Cambiado de hidden a visible para que la X no se corte */
+    overflow: visible !important;
     background: transparent !important;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;
+    box-shadow: none !important;
 }
 
 .premium-popup.swal2-show {
     animation: swal2-show 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
+}
+
+/* Botón X incrustado dentro del contenedor visual del modal */
+.modal-close-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: #ffffff;
+    color: #64748b;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    z-index: 10;
+}
+.modal-close-btn:hover {
+    color: #0f172a;
+    transform: scale(1.1);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.2);
 }
 
 .premium-close-btn {
@@ -3388,8 +3416,8 @@ h2 {
     border-radius: 50% !important;
     width: 40px !important;
     height: 40px !important;
-    top: -15px !important; /* Movido hacia arriba */
-    right: -15px !important; /* Movido hacia la derecha */
+    top: 12px !important;
+    right: 12px !important;
     box-shadow: 0 4px 15px rgba(0,0,0,0.15) !important;
     z-index: 100 !important;
     transition: all 0.2s ease !important;
@@ -3414,6 +3442,8 @@ h2 {
     min-height: 550px;
     font-family: 'Nunito', sans-serif;
     text-align: left;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    position: relative;
 }
 
 /* Lado Izquierdo: Beneficios */
@@ -3786,8 +3816,9 @@ h2 {
 .checkout-popup {
     border-radius: 24px !important;
     padding: 0 !important;
+    overflow: visible !important;
     background: transparent !important;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;
+    box-shadow: none !important;
 }
 
 .checkout-close-btn {
@@ -3796,8 +3827,8 @@ h2 {
     border-radius: 50% !important;
     width: 40px !important;
     height: 40px !important;
-    top: -15px !important;
-    right: -15px !important;
+    top: 12px !important;
+    right: 12px !important;
     box-shadow: 0 4px 15px rgba(0,0,0,0.15) !important;
     z-index: 100 !important;
     transition: all 0.2s ease !important;
@@ -3821,6 +3852,8 @@ h2 {
     text-align: left;
     display: flex;
     flex-direction: column;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    position: relative;
 }
 
 .checkout-header {
