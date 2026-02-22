@@ -344,13 +344,15 @@ const LIFE_REGEN_TIME = 30 * 60 * 1000; // 30 minutos
 
 // Inicialización
 document.addEventListener('DOMContentLoaded', () => {
-    // DB is already initialized by db.js inclusion
-    checkUserSession();
-    updateStatsDisplay(); // Load initial stats from DB
-    renderLessonList();
+    // Esperar a que Firebase Auth resuelva el estado antes de inicializar la UI
+    DB.onReady(() => {
+        checkUserSession();
+        updateStatsDisplay();
+        renderLessonList();
 
-    // Start life regeneration timer loop
-    setInterval(checkLifeRegeneration, 1000);
+        // Start life regeneration timer loop
+        setInterval(checkLifeRegeneration, 1000);
+    });
 
     // Usar delegación de eventos para capturar submits de formularios
     // Esto funciona incluso si los formularios están ocultos inicialmente
@@ -377,26 +379,16 @@ document.addEventListener('DOMContentLoaded', () => {
  * Redirige al dashboard si hay sesión válida, o muestra login si no
  */
 function checkUserSession() {
-    const name = DB.getUserName();
     const loginView = document.getElementById('login-view');
 
-    // Verificar si el usuario cerró sesión explícitamente
-    const userLoggedOut = sessionStorage.getItem('userLoggedOut');
-
-    if (name && !userLoggedOut) {
-        // Valid session and user didn't explicitly logout
+    // Con Firebase Auth, DB.isLoggedIn() es la fuente de verdad
+    if (DB.isLoggedIn()) {
         loginView.style.display = 'none';
         startLoadingSequence();
     } else {
-        // No session or user logged out
         loginView.style.display = 'flex';
         document.getElementById('loading-view').style.display = 'none';
         document.getElementById('app-dashboard').style.display = 'none';
-
-        // Clear the logout flag if it exists
-        if (userLoggedOut) {
-            sessionStorage.removeItem('userLoggedOut');
-        }
     }
 }
 
@@ -869,10 +861,7 @@ function logoutUser() {
         cancelButtonText: 'Cancelar'
     }).then((result) => {
         if (result.isConfirmed) {
-            // Set flag to indicate explicit logout
-            sessionStorage.setItem('userLoggedOut', 'true');
-            DB.logout();
-            location.reload();
+            DB.logout().then(() => location.reload());
         }
     });
 }
@@ -1261,6 +1250,216 @@ let initialExerciseCount = 0;
 let correctFirstTryCount = 0;
 
 // --- Game Functions ---
+
+/**
+ * Muestra el modal de la tienda de nodos
+ */
+function showStoreModal() {
+    const currentNodes = DB.data.stats.nodes || 0;
+    
+    Swal.fire({
+        html: `
+            <div class="store-modal-container">
+                <div class="store-header">
+                    <h2>Tienda de <span style="color: #00D4E8;">Nodos</span></h2>
+                    <p>Adquiere nodos para desbloquear lecciones y personalizar tu experiencia.</p>
+                </div>
+                
+                <div class="store-balance">
+                    <svg class="store-balance-icon" viewBox="0 0 100 100" aria-hidden="true">
+                        <polygon points="50,95 85,75 85,35 50,15 15,35 15,75" fill="#2D0060"></polygon>
+                        <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                        <circle cx="50" cy="50" r="6" fill="#0D1B2A"></circle>
+                        <circle cx="30" cy="40" r="4" fill="#0D1B2A"></circle>
+                        <circle cx="70" cy="40" r="4" fill="#0D1B2A"></circle>
+                        <circle cx="50" cy="75" r="4" fill="#0D1B2A"></circle>
+                        <path d="M30 40 L50 50 L70 40 M50 50 L50 75" stroke="#0D1B2A" stroke-width="3" fill="none"></path>
+                    </svg>
+                    <div class="store-balance-text">Tu saldo actual:</div>
+                    <div class="store-balance-amount">${currentNodes}</div>
+                </div>
+
+                <div class="store-grid">
+                    <!-- Paquete Básico -->
+                    <div class="store-item">
+                        <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
+                            <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                            <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
+                        </svg>
+                        <div class="store-item-title">Paquete Básico</div>
+                        <div class="store-item-amount">500 Nodos</div>
+                        <button class="store-item-btn" onclick="buyNodes(500, 0.99)">$0.99 USD</button>
+                    </div>
+
+                    <!-- Paquete Popular -->
+                    <div class="store-item popular">
+                        <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
+                            <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                            <polygon points="50,80 75,65 75,35 50,20 25,35 25,65" fill="#2D0060"></polygon>
+                            <circle cx="50" cy="50" r="15" fill="#00D4E8"></circle>
+                        </svg>
+                        <div class="store-item-title">Paquete Avanzado</div>
+                        <div class="store-item-amount">2,000 Nodos</div>
+                        <button class="store-item-btn" onclick="buyNodes(2000, 2.99)">$2.99 USD</button>
+                    </div>
+
+                    <!-- Paquete Experto -->
+                    <div class="store-item">
+                        <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
+                            <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                            <polygon points="50,85 80,68 80,32 50,15 20,32 20,68" fill="#2D0060"></polygon>
+                            <polygon points="50,75 70,60 70,40 50,25 30,40 30,60" fill="#00D4E8"></polygon>
+                            <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
+                        </svg>
+                        <div class="store-item-title">Paquete Experto</div>
+                        <div class="store-item-amount">5,000 Nodos</div>
+                        <button class="store-item-btn" onclick="buyNodes(5000, 4.99)">$4.99 USD</button>
+                    </div>
+                </div>
+            </div>
+        `,
+        showConfirmButton: false,
+        showCloseButton: true,
+        width: '850px',
+        background: 'var(--card-bg)',
+        color: 'var(--text-color)',
+        customClass: {
+            popup: 'store-popup',
+            closeButton: 'premium-close-btn'
+        }
+    });
+}
+
+/**
+ * Simula la compra de nodos
+ */
+function buyNodes(amount, price) {
+    Swal.fire({
+        html: `
+            <div class="checkout-modal">
+                <div class="checkout-header">
+                    <div class="checkout-icon" style="background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);"><i class="fas fa-gem"></i></div>
+                    <h2>Comprar Nodos</h2>
+                    <p>Estás a un paso de adquirir ${amount} Nodos</p>
+                </div>
+
+                <div class="checkout-summary">
+                    <div class="summary-row">
+                        <span class="summary-label">Paquete seleccionado</span>
+                        <span class="summary-value">${amount} Nodos</span>
+                    </div>
+                    <div class="summary-row total-row">
+                        <span class="summary-label">Total a pagar</span>
+                        <span class="summary-value highlight">$${price} <small>USD</small></span>
+                    </div>
+                </div>
+
+                <div class="checkout-methods">
+                    <p class="methods-title">Selecciona tu método de pago</p>
+                    
+                    <label class="payment-method">
+                        <input type="radio" name="payment-nodes" value="card" checked>
+                        <div class="method-content">
+                            <div class="method-info">
+                                <i class="far fa-credit-card method-icon"></i>
+                                <span>Tarjeta de Crédito / Débito</span>
+                            </div>
+                            <div class="method-brands">
+                                <i class="fab fa-cc-visa"></i>
+                                <i class="fab fa-cc-mastercard"></i>
+                                <i class="fab fa-cc-amex"></i>
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="payment-method">
+                        <input type="radio" name="payment-nodes" value="paypal">
+                        <div class="method-content">
+                            <div class="method-info">
+                                <i class="fab fa-paypal method-icon" style="color: #00457C;"></i>
+                                <span>PayPal</span>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="checkout-footer">
+                    <button class="btn-checkout-pay" onclick="processNodesPayment(${amount})" style="background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);">
+                        <i class="fas fa-shield-check"></i> Pagar de forma segura
+                    </button>
+                    <button class="btn-checkout-cancel" onclick="showStoreModal()">Cancelar</button>
+                </div>
+            </div>
+        `,
+        showConfirmButton: false,
+        showCloseButton: true,
+        customClass: {
+            popup: 'checkout-popup',
+            closeButton: 'checkout-close-btn'
+        },
+        width: '550px',
+        padding: '0',
+        background: 'transparent'
+    });
+}
+
+/**
+ * Procesa el pago de nodos
+ */
+function processNodesPayment(amount) {
+    const paymentMethod = document.querySelector('input[name="payment-nodes"]:checked').value;
+    
+    // TODO: Integrar con backend (Stripe/PayPal)
+    // 1. Hacer petición POST a /api/checkout/nodes con el método seleccionado
+    // 2. Recibir URL de sesión de pago
+    // 3. Redirigir al usuario a la pasarela
+    // 4. El backend actualizará los nodos mediante un webhook tras el pago exitoso
+    
+    // Simulación de carga
+    Swal.fire({
+        title: 'Procesando pago...',
+        html: 'Por favor espera mientras conectamos con el banco.',
+        allowOutsideClick: false,
+        didOpen: () => {
+            Swal.showLoading();
+        }
+    });
+
+    setTimeout(() => {
+        DB.addNodes(amount);
+        updateStatsDisplay();
+        
+        Swal.fire({
+            html: `
+                <div style="text-align: center; padding: 10px 0;">
+                    <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(139, 92, 246, 0.4);">
+                        <i class="fas fa-gem" style="font-size: 40px; color: white;"></i>
+                    </div>
+                    <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">¡Compra Exitosa!</h2>
+                    <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Has adquirido <b>${amount} Nodos</b> correctamente.</p>
+                </div>
+            `,
+            showConfirmButton: true,
+            confirmButtonText: 'Volver a la tienda',
+            confirmButtonColor: '#8b5cf6',
+            customClass: {
+                popup: 'premium-success-popup',
+                confirmButton: 'btn-premium-success'
+            },
+            width: '450px',
+            padding: '30px'
+        }).then(() => {
+            showStoreModal();
+        });
+    }, 1500);
+}
+
+// Expose to window for inline calls
+if (typeof window !== 'undefined') {
+    window.showStoreModal = showStoreModal;
+    window.buyNodes = buyNodes;
+    window.processNodesPayment = processNodesPayment;
+}
 
 /**
  * Muestra el modal de upgrade a Pro con comparación de planes

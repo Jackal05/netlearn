@@ -1,0 +1,38 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Colección de usuarios ──────────────────────────────────────────────
+    // Cada documento es propiedad exclusiva del usuario autenticado.
+    match /users/{userId} {
+
+      // Lectura: solo el propio usuario puede leer sus datos
+      allow read: if request.auth != null && request.auth.uid == userId;
+
+      // Creación: el usuario puede crear SU documento al registrarse
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && validUserData(request.resource.data);
+
+      // Actualización: el usuario puede actualizar SU documento
+      // No puede cambiar su propio email aquí (eso se hace via Auth)
+      allow update: if request.auth != null
+                    && request.auth.uid == userId
+                    && validUserData(request.resource.data);
+
+      // Borrado: no permitido desde el cliente (solo Cloud Functions/Admin)
+      allow delete: if false;
+    }
+
+    // ── Función de validación de datos de usuario ──────────────────────────
+    function validUserData(data) {
+      return data.keys().hasAll(['user', 'stats', 'progress', 'meta'])
+          && data.user is map
+          && data.stats is map
+          && data.progress is map
+          && data.progress.completedLessons is list;
+    }
+
+  }
+}

@@ -201,6 +201,11 @@
                 </div>
 
                 <div class="stats" role="navigation" aria-label="Estadísticas del usuario">
+                    <!-- Upgrade Pro Button -->
+                    <button id="upgrade-pro-btn" class="btn-upgrade-header" onclick="showUpgradeModal()" aria-label="Obtener Plan Pro" title="Desbloquear NetLearn Pro">
+                        <i class="fas fa-crown"></i>
+                        <span>Pro</span>
+                    </button>
                     <div class="stat stat-points" role="status" aria-label="Puntos totales">
                         <div class="duo-stat-icon-container stat-icon">
                             <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
@@ -323,10 +328,9 @@
                             </g>
                         </svg>
                     </button>
-                    <!-- Upgrade Pro Button -->
-                    <button id="upgrade-pro-btn" class="btn-upgrade-header" onclick="showUpgradeModal()" aria-label="Obtener Plan Pro" title="Desbloquear NetLearn Pro">
-                        <i class="fas fa-crown"></i>
-                        <span>Pro</span>
+                    <!-- Store Button -->
+                    <button id="store-btn" class="btn-store-header" onclick="showStoreModal()" aria-label="Tienda de Nodos" title="Comprar Nodos">
+                        <i class="fas fa-store"></i>
                     </button>
                 </div>
             </div>
@@ -451,7 +455,18 @@
         <p>Desarrollado por <strong>Lama IT Solutions</strong></p>
     </footer>
 
-    <script src="db.js"></script>
+    <!-- ═══ Firebase SDK (compat) ══════════════════════════════════════════ -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
+
+    <!-- Configuración e inicialización de Firebase -->
+    <script src="firebase-config.js"></script>
+
+    <!-- Servicio de base de datos (reemplaza db.js) -->
+    <script src="firebase-service.js"></script>
+
     <script src="lessons.js"></script>
     <script src="app.js"></script>
     <script src="debug_suite.js"></script>

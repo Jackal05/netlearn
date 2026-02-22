@@ -3087,6 +3087,189 @@ h2 {
     font-size: 13px;
 }
 
+/* --- Botón Tienda en el Header --- */
+.btn-store-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    flex-shrink: 0;
+}
+
+.btn-store-header:hover {
+    transform: translateY(-2px) scale(1.05);
+    box-shadow: 0 6px 20px rgba(139, 92, 246, 0.5);
+}
+
+.btn-store-header .fa-store {
+    font-size: 15px;
+}
+
+/* ============================================================
+   TIENDA DE NODOS
+   ============================================================ */
+.store-modal-container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 10px;
+    text-align: left;
+}
+
+.store-header {
+    text-align: center;
+    margin-bottom: 10px;
+}
+
+.store-header h2 {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--heading-color);
+    margin-bottom: 5px;
+}
+
+.store-header p {
+    color: var(--text-muted);
+    font-size: 15px;
+}
+
+.store-balance {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--card-bg);
+    border: 2px solid var(--input-border);
+    border-radius: 15px;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+
+.store-balance-icon {
+    width: 40px;
+    height: 40px;
+}
+
+.store-balance-text {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--heading-color);
+}
+
+.store-balance-amount {
+    font-size: 24px;
+    font-weight: 900;
+    color: #00D4E8;
+}
+
+.store-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+}
+
+.store-item {
+    background: var(--card-bg);
+    border: 2px solid var(--input-border);
+    border-radius: 15px;
+    padding: 20px;
+    text-align: center;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.store-item:hover {
+    transform: translateY(-5px);
+    border-color: #8b5cf6;
+    box-shadow: 0 10px 25px rgba(139, 92, 246, 0.15);
+}
+
+.store-item.popular {
+    border-color: #f59e0b;
+}
+
+.store-item.popular::before {
+    content: 'MÁS POPULAR';
+    position: absolute;
+    top: 12px;
+    right: -30px;
+    background: #f59e0b;
+    color: white;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 4px 30px;
+    transform: rotate(45deg);
+    letter-spacing: 1px;
+}
+
+.store-item-icon {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 15px;
+}
+
+.store-item-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--heading-color);
+    margin-bottom: 5px;
+}
+
+.store-item-amount {
+    font-size: 24px;
+    font-weight: 900;
+    color: #00D4E8;
+    margin-bottom: 15px;
+}
+
+.store-item-btn {
+    width: 100%;
+    background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.store-item-btn:hover {
+    background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+    transform: scale(1.02);
+}
+
+.store-item.popular .store-item-btn {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+}
+
+.store-item.popular .store-item-btn:hover {
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+}
+
+/* Store Popup Specific Styles */
+.store-popup {
+    border-radius: 24px !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5) !important;
+}
+
+.store-popup.swal2-show {
+    animation: swal2-show 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
+}
+
 /* --- Tarjeta de lección premium (bloqueada) --- */
 .lesson-card.premium-locked {
     background: linear-gradient(135deg, rgba(251, 191, 36, 0.08) 0%, rgba(245, 158, 11, 0.05) 100%);
