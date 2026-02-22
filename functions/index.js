@@ -13,6 +13,8 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { auth }               = require('firebase-functions/v1');  // auth triggers solo en v1
 const admin                  = require('firebase-admin');
+require('dotenv').config();
+const stripe                 = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -62,35 +64,71 @@ function defaultData(name, email) {
 exports.onUserCreated = auth.user().onCreate(async (user) => {
     const { uid, email, displayName } = user;
 
-    // Extraer nombre del displayName o de la parte local del email
+    // Derivar nombre base a partir del displayName o del prefijo del email
     let baseName = displayName || (email ? email.split('@')[0] : `usuario_${uid.slice(0, 6)}`);
-    let finalName = baseName;
+    // Normalizar: convertir a minúsculas, reemplazar caracteres inválidos
+    baseName = baseName.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 28);
 
-    try {
-        // Check uniqueness
-        const nameTaken = await db.collection('users').where('user.name', '==', baseName).limit(1).get();
-        if (!nameTaken.empty) {
-            finalName = `${baseName}_${Math.floor(Math.random() * 10000)}`;
+    // ── Reservar nombre atómicamente ────────────────────────────────────────
+    // La colección `usernames` usa el nombre de usuario como ID de documento.
+    // Firestore garantiza que dos escrituras simultáneas con el mismo ID
+    // solo pueden tener éxito una vez → eliminación total de la race condition.
+    //
+    // Si el nombre base ya está tomado, añadimos un sufijo numérico y reintentamos
+    // hasta MAX_ATTEMPTS veces.
+    const MAX_ATTEMPTS = 5;
+    let finalName = null;
+
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const candidate = attempt === 0
+            ? baseName
+            : `${baseName}_${Math.floor(Math.random() * 9000) + 1000}`;
+
+        const usernameRef = db.collection('usernames').doc(candidate);
+        const userRef     = db.collection('users').doc(uid);
+        const data        = defaultData(candidate, email);
+
+        try {
+            await db.runTransaction(async (tx) => {
+                const usernameSnap = await tx.get(usernameRef);
+                const userSnap     = await tx.get(userRef);
+
+                if (!usernameSnap.exists) {
+                    // Reservar el nombre y crear el documento de usuario
+                    // en una sola operación atómica
+                    tx.create(usernameRef, { uid, reservedAt: Date.now() });
+
+                    if (!userSnap.exists) {
+                        tx.create(userRef, data);
+                    } else {
+                        // Documento ya existe (ej. creado por el cliente antes):
+                        // solo actualizar el nombre si no estaba confirmado
+                        tx.update(userRef, { 'user.name': candidate });
+                    }
+                } else {
+                    // Nombre ocupado: lanzar error para que el bucle reintente
+                    throw Object.assign(new Error('USERNAME_TAKEN'), { code: 'USERNAME_TAKEN' });
+                }
+            });
+
+            // Transacción exitosa
+            finalName = candidate;
+            break;
+
+        } catch (e) {
+            if (e.code !== 'USERNAME_TAKEN') {
+                // Error inesperado de Firestore
+                console.error(`❌ Error en transacción para ${uid} (intento ${attempt + 1}):`, e);
+                break;
+            }
+            // Si es USERNAME_TAKEN, continúa al siguiente intento
         }
-    } catch (e) {
-        console.warn(`No se pudo verificar unicidad del nombre para ${uid}`, e);
     }
 
-    const data = defaultData(finalName, email);
-
-    try {
-        const docRef = db.collection('users').doc(uid);
-        // Usar create() en lugar de set() para que falle si el documento ya existe.
-        // Esto evita condiciones de carrera donde el cliente y la Cloud Function
-        // intentan crear el documento al mismo tiempo.
-        await docRef.create(data);
-        console.log(`✅ Doc Firestore creado para: ${email} (${uid}) con nombre ${finalName}`);
-    } catch (e) {
-        if (e.code === 6) { // ALREADY_EXISTS
-            console.log(`ℹ️  Doc ya existe para ${email} (${uid}), saltando creación.`);
-        } else {
-            console.error(`❌ Error al crear doc para ${uid}:`, e);
-        }
+    if (finalName) {
+        console.log(`✅ Doc Firestore creado para: ${email} (${uid}) con nombre '${finalName}'`);
+    } else {
+        console.error(`❌ No se pudo reservar un nombre único para ${uid} tras ${MAX_ATTEMPTS} intentos.`);
     }
 });
 
@@ -104,10 +142,23 @@ exports.onUserDeleted = auth.user().onDelete(async (user) => {
     const { uid, email } = user;
 
     try {
-        await db.collection('users').doc(uid).delete();
-        console.log(`🗑️  Doc Firestore eliminado para: ${email} (${uid})`);
+        // Obtener el nombre de usuario antes de borrar el documento,
+        // para poder liberar también la entrada en la colección 'usernames'
+        const userRef  = db.collection('users').doc(uid);
+        const userSnap = await userRef.get();
+        const username = userSnap.exists ? userSnap.data()?.user?.name : null;
+
+        const ops = [userRef.delete()];
+        if (username) {
+            ops.push(db.collection('usernames').doc(username).delete());
+        }
+
+        await Promise.all(ops);
+        console.log(`🗑️  Docs Firestore eliminados para: ${email} (${uid})${
+            username ? ` — nombre liberado: '${username}'` : ''
+        }`);
     } catch (e) {
-        console.error(`❌ Error al eliminar doc para ${uid}:`, e);
+        console.error(`❌ Error al eliminar docs para ${uid}:`, e);
     }
 });
 
@@ -139,20 +190,31 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1' }, async (request) 
         throw new HttpsError('invalid-argument', 'Se requiere un token de pago.');
     }
 
-    // ── VALIDAR PAGO CON PROVEEDOR ────────────────────────────────────────
-    // TODO: Reemplaza esta sección con tu proveedor real (Stripe, PayPal, etc.)
-    //
-    // Ejemplo con Stripe:
-    //   const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-    //   const paymentIntent = await stripe.paymentIntents.retrieve(paymentToken);
-    //   if (paymentIntent.status !== 'succeeded') {
-    //       throw new HttpsError('failed-precondition', 'El pago no fue confirmado.');
-    //   }
-    //
-    // Por ahora validamos con un token de prueba:
-    const VALID_TEST_TOKEN = 'netlearn_test_pro_token';
-    if (paymentToken !== VALID_TEST_TOKEN) {
-        throw new HttpsError('failed-precondition', 'Token de pago inválido o no confirmado.');
+    // ── VALIDAR PAGO CON STRIPE ──────────────────────────────────────────
+    // paymentToken debe ser el ID de un PaymentIntent de Stripe (pi_...)
+    if (!process.env.STRIPE_SECRET_KEY) {
+        console.error('STRIPE_SECRET_KEY no configurada en variables de entorno.');
+        throw new HttpsError('internal', 'El sistema de pagos no está configurado correctamente.');
+    }
+
+    let paymentIntent;
+    try {
+        paymentIntent = await stripe.paymentIntents.retrieve(paymentToken);
+    } catch (stripeErr) {
+        console.error('Error al verificar PaymentIntent con Stripe:', stripeErr.message);
+        throw new HttpsError('invalid-argument', 'Token de pago inválido o no encontrado.');
+    }
+
+    if (paymentIntent.status !== 'succeeded') {
+        throw new HttpsError('failed-precondition', `El pago no fue completado (estado: ${paymentIntent.status}).`);
+    }
+
+    // ── PROTECCIÓN CONTRA REPLAY ATTACKS ─────────────────────────────────
+    // Verificar que este PaymentIntent no haya sido canjeado por otra cuenta
+    const usedRef = db.collection('_usedPayments').doc(paymentToken);
+    const usedSnap = await usedRef.get();
+    if (usedSnap.exists) {
+        throw new HttpsError('already-exists', 'Este pago ya fue aplicado previamente.');
     }
     // ─────────────────────────────────────────────────────────────────────
 
@@ -168,10 +230,17 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1' }, async (request) 
             return { success: true, alreadyPro: true, message: 'El usuario ya tiene plan Pro.' };
         }
 
-        await userRef.update({
+        // Marcar el PaymentIntent como usado (batch atómico)
+        const batch = db.batch();
+        batch.update(userRef, {
             'user.plan':      'pro',
             'user.proSince':  Date.now()
         });
+        batch.set(usedRef, {
+            uid:       uid,
+            redeemedAt: Date.now()
+        });
+        await batch.commit();
 
         console.log(`⭐ Plan Pro activado para uid: ${uid}`);
         return { success: true, alreadyPro: false, message: '¡Plan Pro activado correctamente!' };
@@ -257,25 +326,78 @@ exports.syncStreak = onCall({ region: 'us-central1' }, async (request) => {
     }
 });
 
+// Patrón permitido para nombres de usuario: letras, números, guion bajo y guion.
+// Mínimo 3, máximo 30 caracteres.
+const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,30}$/;
+
 // ═════════════════════════════════════════════════════════════════════════════
-//  ⑤ checkUsernameAvailability
+//  RATE LIMITER
+//  Uso: await assertRateLimit(key, maxRequests, windowSeconds)
+//  Lanza HttpsError('resource-exhausted') si se supera el límite.
+//
+//  Estrategia: ventana deslizante basada en Firestore (_rateLimits/{key}).
+//  • Atómico: usa runTransaction para evitar race conditions entre instancias.
+//  • key        — identificador único del límite, p. ej. `login:username`
+//  • maxRequests — máx. intentos permitidos dentro del periodo
+//  • windowSeconds — duración de la ventana en segundos
+// ═════════════════════════════════════════════════════════════════════════════
+
+async function assertRateLimit(key, maxRequests, windowSeconds) {
+    const ref      = db.collection('_rateLimits').doc(key);
+    const now      = Date.now();
+    const windowMs = windowSeconds * 1000;
+    const ttl      = now + windowMs;
+
+    const allowed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+
+        if (!snap.exists || now - snap.data().windowStart > windowMs) {
+            // Primera petición o ventana expirada → reiniciar contador
+            tx.set(ref, { count: 1, windowStart: now, ttl });
+            return true;
+        }
+
+        const { count } = snap.data();
+        if (count >= maxRequests) return false;
+
+        tx.update(ref, { count: count + 1 });
+        return true;
+    });
+
+    if (!allowed) {
+        throw new HttpsError(
+            'resource-exhausted',
+            `Demasiados intentos. Espera ${Math.ceil(windowSeconds / 60)} minuto(s) y vuelve a intentarlo.`
+        );
+    }
+}
+
 //  Callable: verifica si un nombre de usuario ya está en uso.
-//  Permite a los clientes validar nombres sin tener permisos de lectura globales.
+//  Solo retorna un booleano — nunca expone datos del usuario existente.
+//  No requiere autenticación (se usa durante el registro antes de crear cuenta).
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.checkUsernameAvailability = onCall({ region: 'us-central1' }, async (request) => {
     const username = request.data?.username;
-    if (!username || typeof username !== 'string') {
-        throw new HttpsError('invalid-argument', 'Se requiere un nombre de usuario válido.');
+
+    // Validación estricta de formato — rechaza queries arbitrarias
+    if (!username || typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
+        throw new HttpsError(
+            'invalid-argument',
+            'Nombre de usuario inválido. Solo letras, números, _ y - (3-30 caracteres).'
+        );
     }
 
+    // Rate limit: máx. 20 consultas del mismo nombre por minuto
+    // Previene escaneo masivo de nombres disponibles
+    await assertRateLimit(`checkUsername:${username}`, 20, 60);
+
     try {
-        const snap = await db.collection('users')
-            .where('user.name', '==', username)
-            .limit(1)
-            .get();
-        
-        return { available: snap.empty };
+        // Consultar la colección 'usernames' por ID de documento:
+        // • O(1) en lugar de O(n) — no necesita índice ni scan
+        // • Refleja el estado real después de una reserva atómica
+        const snap = await db.collection('usernames').doc(username).get();
+        return { available: !snap.exists };
     } catch (e) {
         console.error('Error al verificar disponibilidad de nombre:', e);
         throw new HttpsError('internal', 'Error interno al verificar nombre.');
@@ -283,41 +405,200 @@ exports.checkUsernameAvailability = onCall({ region: 'us-central1' }, async (req
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-//  ⑥ getUserEmailByUsername
-//  Callable: obtiene el email asociado a un nombre de usuario para el login.
-//  Permite iniciar sesión con nombre de usuario sin exponer todos los emails.
+//  ⑥ claimUsername
+//  Callable: reserva el nombre elegido por el usuario de forma atómica
+//  tras crear la cuenta con Firebase Auth.
+//
+//  FLUJO:
+//   1. onUserCreated reserva un nombre derivado del email como fallback.
+//   2. El cliente llama esta función inmediatamente después del registro
+//      pasando el nombre que el usuario eligió en el formulario.
+//   3. Se hace una transacción Firestore que:
+//      a. Comprueba que el nombre deseado no está tomado.
+//      b. Crea usernames/{desired} → {uid, reservedAt}.
+//      c. Borra la reserva anterior (nombre derivado del email).
+//      d. Actualiza users/{uid}.user.name.
+//
+//  GARANTÍA: dos clientes que llamen claimUsername("john") simultáneamente
+//  solo uno tendrá éxito — la transacción Firestore es atómica.
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.getUserEmailByUsername = onCall({ region: 'us-central1' }, async (request) => {
-    const username = request.data?.username;
-    if (!username || typeof username !== 'string') {
-        throw new HttpsError('invalid-argument', 'Se requiere un nombre de usuario válido.');
+exports.claimUsername = onCall({ region: 'us-central1' }, async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Debes iniciar sesión para reclamar un nombre.');
+    }
+    const uid      = request.auth.uid;
+    const username = request.data?.username?.trim().toLowerCase();
+
+    if (!username || !USERNAME_REGEX.test(username)) {
+        throw new HttpsError(
+            'invalid-argument',
+            'Nombre inválido. Solo letras, números, _ y - (3-30 caracteres).'
+        );
+    }
+
+    // Rate limit: máx. 10 cambios de nombre por hora por UID
+    await assertRateLimit(`claimUsername:${uid}`, 10, 3600);
+
+    // ── Esperar a que onUserCreated termine (puede haber latencia de triggers) ─
+    const userRef = db.collection('users').doc(uid);
+    const MAX_WAIT = 6;
+    let userSnap;
+    for (let i = 0; i < MAX_WAIT; i++) {
+        userSnap = await userRef.get();
+        if (userSnap.exists) break;
+        if (i < MAX_WAIT - 1) {
+            await new Promise(r => setTimeout(r, 800 * (i + 1))); // 800, 1600, 2400…
+        }
+    }
+
+    if (!userSnap || !userSnap.exists) {
+        throw new HttpsError('not-found', 'Perfil de usuario no disponible. Intenta de nuevo en unos segundos.');
+    }
+
+    const currentName    = userSnap.data()?.user?.name || null;
+    const desiredRef     = db.collection('usernames').doc(username);
+    const oldUsernameRef = currentName ? db.collection('usernames').doc(currentName) : null;
+
+    // Si ya tiene este nombre, no hay nada que hacer
+    if (currentName === username) {
+        return { success: true };
     }
 
     try {
-        const snap = await db.collection('users')
-            .where('user.name', '==', username)
-            .limit(1)
-            .get();
-        
-        if (snap.empty) {
-            return { found: false };
-        }
-        
-        const email = snap.docs[0].data().user?.email;
-        return { found: true, email: email };
+        await db.runTransaction(async (tx) => {
+            const desiredSnap = await tx.get(desiredRef);
+
+            // Solo bloqueamos si existe Y le pertenece a otro usuario
+            if (desiredSnap.exists && desiredSnap.data()?.uid !== uid) {
+                throw Object.assign(
+                    new HttpsError('already-exists', 'Este nombre de usuario ya está en uso.'),
+                    { code: 'NAME_TAKEN' }
+                );
+            }
+
+            // Reservar el nombre deseado
+            tx.set(desiredRef, { uid, reservedAt: Date.now() });
+
+            // Actualizar el documento de usuario con el nombre elegido
+            tx.update(userRef, { 'user.name': username });
+
+            // Liberar la reserva del nombre anterior (si era diferente)
+            if (oldUsernameRef && currentName !== username) {
+                tx.delete(oldUsernameRef);
+            }
+        });
+
+        return { success: true };
+
     } catch (e) {
-        console.error('Error al buscar email por nombre de usuario:', e);
-        throw new HttpsError('internal', 'Error interno al buscar usuario.');
+        if (e instanceof HttpsError) throw e;
+        console.error('Error en claimUsername:', e);
+        throw new HttpsError('internal', 'Error interno al reservar el nombre de usuario.');
     }
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-//  ⑦ createCheckoutSession
+//  ⑦ loginWithUsername
+//  Callable: permite iniciar sesión con nombre de usuario + contraseña.
+//
+//  SEGURIDAD: el email NUNCA sale del servidor. El flujo es:
+//   1. Buscar el email asociado al username en Firestore (servidor).
+//   2. Verificar las credenciales contra Firebase Auth REST API (servidor).
+//   3. Crear un Custom Token firmado con Admin SDK y devolverlo al cliente.
+//   4. El cliente llama auth.signInWithCustomToken(token).
+//
+//  Esto evita completamente la exposición de emails a través de la API.
+// ═════════════════════════════════════════════════════════════════════════════
+
+exports.loginWithUsername = onCall({ region: 'us-central1' }, async (request) => {
+    const { username, password } = request.data ?? {};
+
+    if (!username || typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
+        throw new HttpsError('invalid-argument', 'Nombre de usuario inválido.');
+    }
+    if (!password || typeof password !== 'string' || password.length < 6) {
+        throw new HttpsError('invalid-argument', 'Contraseña inválida.');
+    }
+
+    // Rate limit: máx. 5 intentos de login por nombre de usuario en 15 minutos
+    // Protección contra ataques de fuerza bruta
+    await assertRateLimit(`login:${username}`, 5, 900);
+
+    // 1. Buscar el UID en la colección 'usernames' (lookup O(1) por ID de documento)
+    //    Luego obtener el email del documento de usuario.
+    //    El email NUNCA sale del servidor.
+    let email;
+    try {
+        const usernameSnap = await db.collection('usernames').doc(username).get();
+
+        if (!usernameSnap.exists) {
+            // Respuesta genérica para no confirmar ni negar la existencia del usuario
+            throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
+        }
+
+        const uid      = usernameSnap.data().uid;
+        const userSnap = await db.collection('users').doc(uid).get();
+
+        if (!userSnap.exists) {
+            throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
+        }
+
+        email = userSnap.data().user?.email;
+        if (!email) {
+            throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
+        }
+    } catch (e) {
+        if (e instanceof HttpsError) throw e;
+        console.error('Error buscando usuario por nombre:', e);
+        throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
+    }
+
+    // 2. Verificar credenciales contra Firebase Auth REST API
+    //    El API key de Firebase es público por diseño, pero la verificación
+    //    ocurre en el servidor — el email nunca llega al cliente.
+    const apiKey = process.env.FIREBASE_API_KEY;
+    if (!apiKey) {
+        console.error('FIREBASE_API_KEY no configurada en variables de entorno.');
+        throw new HttpsError('internal', 'El sistema de autenticación no está configurado.');
+    }
+
+    try {
+        const authRes = await fetch(
+            `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
+            {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({ email, password, returnSecureToken: false }),
+            }
+        );
+
+        if (!authRes.ok) {
+            // No revelar si el error es de email o contraseña
+            throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
+        }
+
+        const authData = await authRes.json();
+        const uid = authData.localId;
+
+        // 3. Crear Custom Token firmado con Admin SDK
+        const customToken = await admin.auth().createCustomToken(uid);
+        return { token: customToken };
+
+    } catch (e) {
+        if (e instanceof HttpsError) throw e;
+        console.error('Error verificando credenciales en Firebase Auth:', e);
+        throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
+    }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑧ createCheckoutSession
 //  Callable: crea una sesión de pago con Stripe o PayPal.
 // ═════════════════════════════════════════════════════════════════════════════
 
 const payments = require('./payments');
 exports.createCheckoutSession = payments.createCheckoutSession;
-exports.stripeWebhook = payments.stripeWebhook;
-exports.paypalWebhook = payments.paypalWebhook;
+exports.stripeWebhook         = payments.stripeWebhook;
+exports.paypalWebhook         = payments.paypalWebhook;
+// loginWithUsername ya está definido y exportado arriba en este mismo archivo.

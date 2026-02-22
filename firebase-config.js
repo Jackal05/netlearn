@@ -12,6 +12,23 @@
  *  6. Activa los servicios:
  *       • Authentication  → Proveedor: Correo electrónico / contraseña
  *       • Firestore       → Crear base de datos → Modo producción
+ *
+ * NOTA SOBRE SEGURIDAD DE LA API KEY (INFORMATIVO):
+ * ─────────────────────────────────────────────────
+ * El campo `apiKey` de Firebase NO es un secreto en sentido tradicional.
+ * Por diseño del SDK, es un identificador público que solo sirve para
+ * asociar peticiones al proyecto Firebase correcto.
+ *
+ * La seguridad REAL se garantiza mediante:
+ *   • Firestore Rules (quién puede leer/escribir qué)
+ *   • Firebase Authentication (quién puede acceder al proyecto)
+ *   • Firebase App Check (solo tu app web puede usar los servicios)
+ *     https://firebase.google.com/docs/app-check
+ *
+ * ⚠️  Si este archivo fue publicado accidentalmente en un repositorio
+ *     PÚBLICO antes de configurar restricciones, rota la API key en:
+ *     Google Cloud Console → APIs & Services → Credentials
+ *     y agrega restricciones de dominio (HTTP referrer).
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -39,4 +56,7 @@ db.enablePersistence({ synchronizeTabs: true }).catch(err => {
     }
 });
 
-console.log('🔥 Firebase inicializado correctamente');
+// Solo mostrar mensajes de inicialización en entorno de desarrollo local
+if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    console.log('🔥 Firebase inicializado (modo desarrollo)');
+}

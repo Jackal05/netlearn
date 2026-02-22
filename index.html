@@ -5,6 +5,43 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NetLearn - Conecta con el Conocimiento</title>
+
+    <!--
+    ═══════════════════════════════════════════════════════════════════════════
+     CONTENT SECURITY POLICY
+     Restricts qué orígenes pueden cargar scripts, estilos, fuentes y datos.
+
+     NOTA IMPORTANTE: `frame-ancestors` y `upgrade-insecure-requests` deben
+     configurarse como cabeceras HTTP en el servidor, no como meta tag.
+     En Firebase Hosting, añádelos en firebase.json → hosting.headers:
+       "X-Frame-Options": "DENY"
+       "X-Content-Type-Options": "nosniff"
+       "Strict-Transport-Security": "max-age=63072000; includeSubDomains"
+       "Content-Security-Policy": "frame-ancestors 'none'; upgrade-insecure-requests;"
+    ═══════════════════════════════════════════════════════════════════════════
+    -->
+    <meta http-equiv="Content-Security-Policy" content="
+        default-src 'self';
+        script-src  'self' 'unsafe-inline'
+                    https://cdn.jsdelivr.net
+                    https://www.gstatic.com;
+        style-src   'self' 'unsafe-inline'
+                    https://fonts.googleapis.com
+                    https://cdnjs.cloudflare.com;
+        font-src    'self'
+                    https://fonts.gstatic.com
+                    https://cdnjs.cloudflare.com;
+        img-src     'self' data: blob:;
+        connect-src 'self'
+                    https://*.googleapis.com
+                    https://*.cloudfunctions.net
+                    https://*.stripe.com
+                    wss://*.firebaseio.com;
+        object-src  'none';
+        base-uri    'self';
+        form-action 'self';
+    ">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -18,10 +55,24 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
     <link rel="manifest" href="site.webmanifest" />
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!--
+      Fix #6 — Subresource Integrity (SRI)
+      Los atributos `integrity` garantizan que el navegador rechace el archivo
+      si su contenido no coincide con el hash SHA, protegiendo contra ataques
+      de supply chain en los CDNs.
+    -->
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+          integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA=="
+          crossorigin="anonymous"
+          referrerpolicy="no-referrer">
     <link rel="stylesheet" href="styles.css">
-    <!-- SweetAlert2 -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="login.css">
+
+    <!-- SweetAlert2 — versión fijada + SRI -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"
+            integrity="sha384-YB/DdIkloKoRpclWB8bNcYXWakt57USgtQPDzvnIDHYU0lasD5eWlXVo1S4ODukY"
+            crossorigin="anonymous"></script>
 </head>
 
 <body>
@@ -148,19 +199,59 @@
             <span class="agreement"><a href="#">Términos y condiciones</a></span>
         </div>
 
-        <!-- Register Card (Using Original Styles) -->
+        <!-- Register Card -->
         <div id="register-card" class="login-card-container" style="display: none;">
             <div class="login-heading">Crear Cuenta</div>
-            <div style="text-align: center; margin-bottom: 20px;">
-                <i class="fas fa-user-plus" style="font-size: 50px; color: #1089D3;"></i>
+            <div style="text-align: center; margin-bottom: 14px;">
+                <i class="fas fa-user-plus" style="font-size: 46px; color: #1089D3;"></i>
             </div>
-            <form id="register-form" class="login-form-new">
-                <input required="" class="login-input" type="text" id="register-name" placeholder="Nombre completo">
-                <input required="" class="login-input" type="email" id="register-email"
-                    placeholder="Correo electrónico">
-                <input required="" class="login-input" type="password" id="register-password" placeholder="Contraseña">
+            <form id="register-form" class="login-form-new" novalidate>
 
-                <input class="login-btn-new" type="submit" value="Registrarse">
+                <!-- Nombre de usuario -->
+                <div class="reg-field-group">
+                    <input class="login-input" type="text" id="register-name"
+                        placeholder="Usuario (mín. 3 caracteres)" autocomplete="username" maxlength="30">
+                    <span class="reg-field-hint" id="hint-name"></span>
+                </div>
+
+                <!-- Email -->
+                <div class="reg-field-group">
+                    <input class="login-input" type="email" id="register-email"
+                        placeholder="Correo electrónico" autocomplete="email">
+                    <span class="reg-field-hint" id="hint-email"></span>
+                </div>
+
+                <!-- Contraseña -->
+                <div class="reg-field-group">
+                    <div class="reg-input-wrapper">
+                        <input class="login-input" type="password" id="register-password"
+                            placeholder="Contraseña" autocomplete="new-password">
+                        <button type="button" class="reg-toggle-pw"
+                            onclick="toggleRegisterPw('register-password', this)"
+                            aria-label="Mostrar contraseña" tabindex="-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
+                    <div class="reg-strength-wrap" id="reg-strength-wrap">
+                        <span class="reg-strength-label" id="reg-strength-label"></span>
+                    </div>
+                </div>
+
+                <!-- Confirmar contraseña -->
+                <div class="reg-field-group">
+                    <div class="reg-input-wrapper">
+                        <input class="login-input" type="password" id="register-confirm"
+                            placeholder="Confirmar contraseña" autocomplete="new-password">
+                        <button type="button" class="reg-toggle-pw"
+                            onclick="toggleRegisterPw('register-confirm', this)"
+                            aria-label="Mostrar contraseña" tabindex="-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
+                    <span class="reg-field-hint reg-match-hint" id="hint-confirm"></span>
+                </div>
+
+                <button type="submit" class="login-btn-new">Crear cuenta</button>
             </form>
 
             <div class="agreement">

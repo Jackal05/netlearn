@@ -106,56 +106,34 @@ class FirebaseDB {
     }
 
     async _loadFromFirestore() {
-        const ref  = this._userRef();
+        const ref = this._userRef();
         if (!ref) return;
-        const snap = await ref.get();
-        
-        // Guardar el nombre pre-configurado por registerUser (si existe)
-        const pendingName = this.data.user.name;
+
+        // onUserCreated (Cloud Function) crea el documento de forma atómica junto
+        // con la reserva del nombre en 'usernames/'. Es posible que el trigger
+        // aún no haya terminado cuando el cliente recibe el evento de Auth.
+        // Reintentamos hasta 5 veces con espera exponencial.
+        const MAX_RETRIES = 5;
+        let snap;
+        for (let i = 0; i < MAX_RETRIES; i++) {
+            snap = await ref.get();
+            if (snap.exists) break;
+            if (i < MAX_RETRIES - 1) {
+                await new Promise(r => setTimeout(r, 800 * (i + 1))); // 800ms, 1.6s, 2.4s…
+            }
+        }
 
         if (snap.exists) {
             const remote = snap.data();
             // Merge con el schema por defecto para garantizar todos los campos
             this.data = this._mergeWithDefault(remote);
-            
             // Sincronizar vidas regeneradas mientras el usuario estuvo offline
             this.syncOfflineLives();
-            
-            // Si teníamos un nombre pendiente (de registerUser) y es diferente al remoto,
-            // significa que onUserCreated se adelantó y puso un nombre por defecto.
-            // Debemos sobreescribirlo con el nombre real que eligió el usuario.
-            if (pendingName && pendingName !== this.data.user.name) {
-                this.data.user.name = pendingName;
-                await ref.update({ 'user.name': pendingName });
-            }
         } else {
-            // Primer login: guardar datos iniciales
-            const currentUser = auth.currentUser;
-            if (currentUser) {
-                let finalName = pendingName; // Puede venir pre-configurado por registerUser
-                
-                if (!finalName) {
-                    let baseName = currentUser.displayName || (currentUser.email ? currentUser.email.split('@')[0] : 'Usuario');
-                    finalName = baseName;
-
-                    // Check uniqueness
-                    try {
-                        const checkUsername = functions.httpsCallable('checkUsernameAvailability');
-                        const result = await checkUsername({ username: baseName });
-                        if (!result.data.available) {
-                            finalName = `${baseName}_${Math.floor(Math.random() * 10000)}`;
-                        }
-                    } catch (e) {
-                        console.warn("No se pudo verificar unicidad del nombre", e);
-                    }
-                }
-
-                this.data.user.name = finalName;
-                this.data.user.email = this.data.user.email || currentUser.email;
-                this.data.user.joinedDate = this.data.user.joinedDate || Date.now();
-                this.data.user.lastLogin = Date.now();
-            }
-            await ref.set(this.data, { merge: true });
+            // onUserCreated no terminó o falló: registrar en consola.
+            // El usuario verá datos por defecto hasta recargar la página.
+            console.warn('Documento de usuario no disponible tras el registro. ' +
+                         'Puede recargar la página si el perfil no aparece.');
         }
     }
 
@@ -210,7 +188,10 @@ class FirebaseDB {
             return { success: false, errorCode: 'EMPTY_FIELDS' };
         }
 
-        // Verificar nombre duplicado (Cloud Function)
+        // Verificar nombre duplicado antes de crear la cuenta.
+        // La unicidad final se garantiza de forma atómica en onUserCreated
+        // (transacción sobre la colección 'usernames'), pero esta verificación
+        // previa mejora la experiencia de usuario evitando un registro innecesario.
         try {
             const checkUsername = functions.httpsCallable('checkUsernameAvailability');
             const result = await checkUsername({ username: name });
@@ -219,20 +200,42 @@ class FirebaseDB {
             }
         } catch (e) {
             console.warn("No se pudo verificar unicidad del nombre", e);
-            // Si falla la query, continuar (las reglas de Firestore lo validarán)
+            // Si la CF falla, continuar: onUserCreated lo rechazará igualmente
         }
 
         try {
-            // Pre-configurar el nombre en memoria para que _loadFromFirestore lo use
-            this.data.user.name = name;
-            
             await auth.createUserWithEmailAndPassword(email, password);
-            // _handleAuthChange se dispara automáticamente y cargará los datos
-            
+
+            // Reclamar el nombre elegido de forma atómica.
+            // onUserCreated ya reservó un nombre derivado del email como fallback;
+            // claimUsername remplaza esa reserva por el nombre que el usuario eligió,
+            // garantizando que dos registros simultáneos con el mismo nombre
+            // solo uno tendrá éxito (transacción Firestore atómica).
+            try {
+                const claimCF = functions.httpsCallable('claimUsername');
+                const result  = await claimCF({ username: name });
+                if (!result.data?.success) {
+                    // No debería llegar aquí (la CF lanza HttpsError si falla),
+                    // pero lo manejamos como precaución
+                    console.warn('claimUsername no devolvió success=true:', result.data);
+                }
+            } catch (claimErr) {
+                // Si el nombre fue tomado por otra cuenta justo en este instante,
+                // borrar la cuenta recién creada y notificar al usuario.
+                if (claimErr.code === 'functions/already-exists') {
+                    await auth.currentUser?.delete();
+                    return { success: false, errorCode: 'NAME_EXISTS', field: 'name' };
+                }
+                // Para otros errores (red, timeout), loguear pero dejar continuar:
+                // el usuario tendrá el nombre derivado del email y podrá cambiarlo más tarde.
+                console.warn('No se pudo reclamar el nombre elegido:', claimErr.message);
+            }
+
+            // _handleAuthChange → _loadFromFirestore esperará a que el documento
+            // esté disponible antes de mostrar el dashboard.
             return { success: true };
 
         } catch (e) {
-            this.data.user.name = null; // Limpiar en caso de error
             return this._mapAuthError(e, 'register');
         }
     }
@@ -246,21 +249,29 @@ class FirebaseDB {
     async loginUser(identifier, password) {
         let email = identifier;
 
-        // Si parece un nombre (no contiene @), buscar email en Firestore
+        // Si parece un nombre (no contiene @), usar Cloud Function que valida
+        // credenciales en el servidor y devuelve un custom token.
+        // El email NUNCA sale del servidor.
         if (!identifier.includes('@')) {
             try {
-                const getEmail = functions.httpsCallable('getUserEmailByUsername');
-                const result = await getEmail({ username: identifier });
-                if (!result.data.found) {
+                const loginCF = functions.httpsCallable('loginWithUsername');
+                const result  = await loginCF({ username: identifier, password });
+                if (!result.data?.token) {
                     return { success: false, errorCode: 'USER_NOT_FOUND', field: 'identifier' };
                 }
-                email = result.data.email;
+                // Iniciar sesión con el Custom Token devuelto por el servidor
+                await auth.signInWithCustomToken(result.data.token);
+                return { success: true };
             } catch (e) {
-                console.error("Error buscando email por nombre de usuario", e);
+                if (e.code === 'functions/not-found' || e.code === 'functions/unauthenticated') {
+                    return { success: false, errorCode: 'INVALID_CREDENTIALS', field: 'identifier' };
+                }
+                console.error('Error en loginWithUsername:', e);
                 return { success: false, errorCode: 'USER_NOT_FOUND', field: 'identifier' };
             }
         }
 
+        // Login normal con email
         try {
             await auth.signInWithEmailAndPassword(email, password);
             // _handleAuthChange cargará los datos automáticamente

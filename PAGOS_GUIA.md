@@ -38,10 +38,13 @@ STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 PAYPAL_CLIENT_ID=...
 PAYPAL_CLIENT_SECRET=...
+PAYPAL_WEBHOOK_ID=...  # ID del webhook en el PayPal Developer Dashboard
 FRONTEND_URL=https://tu-dominio.com # URL de tu aplicación en producción
 ```
 
-*Nota: Para obtener el `STRIPE_WEBHOOK_SECRET`, debes configurar un endpoint de webhook en el dashboard de Stripe apuntando a la URL de tu Cloud Function `stripeWebhook`.*
+*Nota: Para obtener el `STRIPE_WEBHOOK_SECRET`, configura un endpoint de webhook en el dashboard de Stripe apuntando a la URL de tu Cloud Function `stripeWebhook`.*
+
+*Para obtener el `PAYPAL_WEBHOOK_ID`, ve a tu App en el PayPal Developer Dashboard → Webhooks, crea el endpoint y copia el **Webhook ID** que aparece en el listado (no es la URL, es el ID alfanumérico).*
 
 ### 3. Desplegar las Cloud Functions
 

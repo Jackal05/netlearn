@@ -3,6 +3,22 @@ let currentModule = 0;
 // Points, Streak, Lives, CompletedLessons, UserName are now managed by DB
 
 /**
+ * Escapa caracteres HTML para prevenir XSS cuando se inyecta texto
+ * de fuentes externas (lecciones, Firestore) via innerHTML.
+ * @param {string} str
+ * @returns {string}
+ */
+function escapeHTML(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+/**
  * Muestra una alerta personalizada con un diseño moderno y consistente.
  * @param {string} title - Título de la alerta
  * @param {string} text - Mensaje de la alerta
@@ -276,11 +292,11 @@ function showPlacementQuestion() {
         const container = document.getElementById('placement-question-container');
         if (!container) return;
 
-        let html = `<p class="question-text" style="font-size: 18px; margin-bottom: 20px;">${q.question}</p>`;
+        let html = `<p class="question-text" style="font-size: 18px; margin-bottom: 20px;">${escapeHTML(q.question)}</p>`;
         html += `<div class="options-grid">`;
         q.options.forEach((opt, idx) => {
             // Añadido type="button" para evitar recargas
-            html += `<button type="button" class="option-btn" onclick="answerPlacement(${idx})">${opt}</button>`;
+            html += `<button type="button" class="option-btn" onclick="answerPlacement(${idx})">${escapeHTML(opt)}</button>`;
         });
         html += `</div>`;
 
@@ -387,6 +403,7 @@ function finishPlacementTest() {
                         // Refresh lesson list to show unlocked content
                         renderLessonList();
                         updateStatsDisplay();
+                        updateUserInterface();
 
                         // Asegurar dashboard visible
                         if (dashboard) {
@@ -426,6 +443,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // Start life regeneration timer loop
         setInterval(checkLifeRegeneration, 1000);
     });
+
+    // Inicializar validación en tiempo real del formulario de registro
+    initRegisterListeners();
 
     // Usar delegación de eventos para capturar submits de formularios
     // Esto funciona incluso si los formularios están ocultos inicialmente
@@ -529,84 +549,237 @@ async function submitLogin() {
     }
 }
 
-async function submitRegister() {
-    const nameInput = document.getElementById('register-name');
-    const emailInput = document.getElementById('register-email');
+// ─── Register helpers ───────────────────────────────────────────────────────
+
+/**
+ * Alterna visibilidad del campo de contraseña en el formulario de registro.
+ * @param {string} inputId - ID del input password
+ * @param {HTMLButtonElement} btn - Botón que dispara el toggle
+ */
+const _SVG_EYE_OPEN   = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const _SVG_EYE_CLOSED = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+
+function toggleRegisterPw(inputId, btn) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    btn.innerHTML = isHidden ? _SVG_EYE_CLOSED : _SVG_EYE_OPEN;
+    btn.setAttribute('aria-label', isHidden ? 'Ocultar contraseña' : 'Mostrar contraseña');
+}
+
+/**
+ * Calcula la fortaleza de la contraseña (0 = vacía, 1-4 = débil → fuerte).
+ * @param {string} pw
+ * @returns {{score: number, rules: {len: boolean, upper: boolean, num: boolean, special: boolean}}}
+ */
+function getPasswordStrength(pw) {
+    const rules = {
+        len:     pw.length >= 8,
+        upper:   /[A-Z]/.test(pw),
+        num:     /[0-9]/.test(pw),
+        special: /[^A-Za-z0-9]/.test(pw)
+    };
+    const score = Object.values(rules).filter(Boolean).length;
+    return { score: pw.length === 0 ? 0 : score, rules };
+}
+
+/** Actualiza la etiqueta de fortaleza de contraseña. */
+function updateRegisterStrengthBar(pw) {
+    const wrap  = document.getElementById('reg-strength-wrap');
+    const label = document.getElementById('reg-strength-label');
+    if (!wrap || !label) return;
+
+    const { score } = getPasswordStrength(pw);
+
+    if (pw.length === 0) {
+        wrap.classList.remove('visible');
+        return;
+    }
+
+    wrap.classList.add('visible');
+
+    const levels = [
+        null,
+        { text: 'Muy débil',  cls: 's1' },
+        { text: 'Débil',      cls: 's2' },
+        { text: 'Segura',     cls: 's3' },
+        { text: 'Muy segura', cls: 's4' },
+    ];
+    if (levels[score]) {
+        label.textContent = levels[score].text;
+        label.className   = `reg-strength-label ${levels[score].cls}`;
+    }
+}
+
+/**
+ * Muestra un mensaje de hint inline bajo un campo del registro.
+ * Para hint-confirm usa estilo pastilla con ícono.
+ * @param {string} hintId - ID del span de hint
+ * @param {string} msg    - Mensaje a mostrar (vacío para limpiar)
+ * @param {'error'|'success'|''} type
+ */
+function setRegHint(hintId, msg, type = '') {
+    const el = document.getElementById(hintId);
+    if (!el) return;
+
+    if (hintId === 'hint-confirm') {
+        if (!msg) {
+            el.textContent = '';
+            el.className = 'reg-field-hint reg-match-hint';
+            return;
+        }
+        const icon = type === 'success' ? '✓' : '✕';
+        el.textContent = `${icon} ${msg}`;
+        el.className = `reg-field-hint reg-match-hint ${type} visible`;
+    } else {
+        el.textContent = msg;
+        el.className = 'reg-field-hint' + (type ? ` ${type}` : '');
+    }
+}
+
+/** Inicializa los listeners de validación en tiempo real del formulario de registro. */
+function initRegisterListeners() {
+    const nameInput     = document.getElementById('register-name');
+    const emailInput    = document.getElementById('register-email');
     const passwordInput = document.getElementById('register-password');
+    const confirmInput  = document.getElementById('register-confirm');
+    if (!nameInput) return;
 
-    const name = nameInput.value.trim();
-    const email = emailInput.value.trim();
-    const password = passwordInput.value.trim();
+    nameInput.addEventListener('input', () => {
+        const v = nameInput.value.trim();
+        if (!v) { setRegHint('hint-name', '', ''); return; }
+        if (v.length < 3)  { setRegHint('hint-name', 'Mínimo 3 caracteres', 'error'); return; }
+        if (v.length > 30) { setRegHint('hint-name', 'Máximo 30 caracteres', 'error'); return; }
+        if (!/^[A-Za-z0-9_áéíóúÁÉÍÓÚñÑ ]+$/.test(v)) { setRegHint('hint-name', 'Solo letras, números y guión bajo', 'error'); return; }
+        setRegHint('hint-name', '✓ Nombre válido', 'success');
+        nameInput.classList.remove('input-error');
+    });
 
-    // Validación de campos vacíos primero
-    if (!name || !email || !password) {
-        if (!name) nameInput.classList.add('input-error');
-        if (!email) emailInput.classList.add('input-error');
-        if (!password) passwordInput.classList.add('input-error');
+    emailInput.addEventListener('input', () => {
+        const v = emailInput.value.trim();
+        if (!v) { setRegHint('hint-email', '', ''); return; }
+        const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+        if (!ok) { setRegHint('hint-email', 'Correo no válido', 'error'); }
+        else { setRegHint('hint-email', '✓ Correo válido', 'success'); emailInput.classList.remove('input-error'); }
+    });
 
-        setTimeout(() => {
-            document.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
-        }, 2000);
-        return;
-    }
+    passwordInput.addEventListener('input', () => {
+        const v = passwordInput.value;
+        updateRegisterStrengthBar(v);
+        if (confirmInput && confirmInput.value) {
+            const match = v === confirmInput.value;
+            setRegHint('hint-confirm', match ? 'Las contraseñas coinciden' : 'Las contraseñas no coinciden', match ? 'success' : 'error');
+        }
+    });
 
-    // Validación de nombre
-    if (name.length < 3) {
+    confirmInput.addEventListener('input', () => {
+        const pw = passwordInput.value;
+        const v  = confirmInput.value;
+        if (!v) { setRegHint('hint-confirm', '', ''); return; }
+        const match = pw === v;
+        setRegHint('hint-confirm', match ? 'Las contraseñas coinciden' : 'Las contraseñas no coinciden', match ? 'success' : 'error');
+        if (match) confirmInput.classList.remove('input-error');
+    });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function submitRegister() {
+    const nameInput     = document.getElementById('register-name');
+    const emailInput    = document.getElementById('register-email');
+    const passwordInput = document.getElementById('register-password');
+    const confirmInput  = document.getElementById('register-confirm');
+
+    const name     = nameInput.value.trim();
+    const email    = emailInput.value.trim();
+    const password = passwordInput.value;
+    const confirm  = confirmInput ? confirmInput.value : password;
+
+    // --- Validaciones con mensajes inline ---
+    let hasError = false;
+
+    if (!name) {
+        setRegHint('hint-name', 'El nombre de usuario es obligatorio', 'error');
         nameInput.classList.add('input-error');
-        setTimeout(() => nameInput.classList.remove('input-error'), 2000);
-        return;
+        hasError = true;
+    } else if (name.length < 3) {
+        setRegHint('hint-name', 'Mínimo 3 caracteres', 'error');
+        nameInput.classList.add('input-error');
+        hasError = true;
+    } else if (!/^[A-Za-z0-9_áéíóúÁÉÍÓÚñÑ ]+$/.test(name)) {
+        setRegHint('hint-name', 'Solo letras, números y guión bajo', 'error');
+        nameInput.classList.add('input-error');
+        hasError = true;
     }
 
-    // Validación de email
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!email) {
+        setRegHint('hint-email', 'El correo electrónico es obligatorio', 'error');
         emailInput.classList.add('input-error');
-        setTimeout(() => emailInput.classList.remove('input-error'), 2000);
-        return;
+        hasError = true;
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setRegHint('hint-email', 'Ingresa un correo válido', 'error');
+        emailInput.classList.add('input-error');
+        hasError = true;
     }
 
-    // Validación de contraseña
-    if (password.length < 6) {
+    const { score } = getPasswordStrength(password);
+    if (!password) {
         passwordInput.classList.add('input-error');
-        setTimeout(() => passwordInput.classList.remove('input-error'), 2000);
+        hasError = true;
+    } else if (score < 2) {
+        passwordInput.classList.add('input-error');
+        setRegHint('hint-confirm', 'La contraseña es demasiado débil', 'error');
+        hasError = true;
+    }
+
+    if (confirmInput && password !== confirm) {
+        setRegHint('hint-confirm', 'Las contraseñas no coinciden', 'error');
+        confirmInput.classList.add('input-error');
+        hasError = true;
+    }
+
+    if (hasError) {
+        setTimeout(() => {
+            document.querySelectorAll('#register-form .input-error').forEach(el => el.classList.remove('input-error'));
+        }, 3000);
         return;
     }
 
-    // Intentar registro - las validaciones de formato ya se hicieron arriba
+    // Deshabilitar botón mientras se procesa
+    const submitBtn = document.querySelector('#register-form button[type="submit"]');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Creando cuenta...'; }
+
     const result = await DB.registerUser(name, email, password);
 
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Crear cuenta'; }
+
     if (result.success) {
-        // Registro exitoso - limpiar y cambiar a login
-        nameInput.value = '';
-        emailInput.value = '';
-        passwordInput.value = '';
-
-        showLogin();
-
-        // Pre-llenar email
-        setTimeout(() => {
-            const loginIdentifier = document.getElementById('login-identifier');
-            const loginPassword = document.getElementById('login-password');
-
-            if (loginIdentifier) {
-                loginIdentifier.value = email;
-                loginIdentifier.classList.remove('input-error');
-            }
-            if (loginPassword) {
-                loginPassword.value = '';
-                loginPassword.classList.remove('input-error');
-            }
-        }, 100);
+        // Auto-login: iniciar sesión directamente sin pasar por el formulario de login
+        const loginResult = await DB.loginUser(email, password);
+        if (loginResult.success) {
+            handleSuccessfulLogin();
+        } else {
+            // Fallback: redirigir a login pre-rellenado
+            nameInput.value = emailInput.value = passwordInput.value = '';
+            if (confirmInput) confirmInput.value = '';
+            showLogin();
+            setTimeout(() => {
+                const li = document.getElementById('login-identifier');
+                if (li) li.value = email;
+            }, 100);
+        }
     } else {
-        // Error de duplicados - solo feedback visual
         if (result.errorCode === 'EMAIL_EXISTS') {
+            setRegHint('hint-email', 'Este correo ya está registrado', 'error');
             emailInput.classList.add('input-error');
             emailInput.focus();
-            setTimeout(() => emailInput.classList.remove('input-error'), 2000);
         } else if (result.errorCode === 'NAME_EXISTS') {
+            setRegHint('hint-name', 'Este nombre de usuario ya está en uso', 'error');
             nameInput.classList.add('input-error');
             nameInput.focus();
-            setTimeout(() => nameInput.classList.remove('input-error'), 2000);
+        } else {
+            showCustomAlert('Error al registrarse', 'Ocurrió un problema. Inténtalo de nuevo.', 'error');
         }
     }
 }
@@ -636,42 +809,61 @@ function handleSuccessfulLogin() {
  */
 function showRegister(e) {
     if (e) e.preventDefault();
-    const loginCard = document.getElementById('login-card');
+    const loginCard    = document.getElementById('login-card');
     const registerCard = document.getElementById('register-card');
 
-    loginCard.style.display = 'none';
+    loginCard.style.display    = 'none';
     registerCard.style.display = 'block';
-
-    // Add animation class if not present
     registerCard.classList.add('fade-in');
 
-    // Limpiar cualquier estado de error residual en los campos
-    const registerName = document.getElementById('register-name');
-    const registerEmail = document.getElementById('register-email');
-    const registerPassword = document.getElementById('register-password');
+    // Limpiar el formulario completo al entrar
+    const fields = ['register-name', 'register-email', 'register-password', 'register-confirm'];
+    fields.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.value = ''; el.classList.remove('input-error'); }
+        // Restaurar type password por si estaba visible
+        if ((id === 'register-password' || id === 'register-confirm') && el) el.type = 'password';
+    });
 
-    if (registerName) registerName.classList.remove('input-error');
-    if (registerEmail) registerEmail.classList.remove('input-error');
-    if (registerPassword) registerPassword.classList.remove('input-error');
+    // Restaurar iconos de ojo
+    document.querySelectorAll('#register-form .reg-toggle-pw').forEach(btn => {
+        btn.innerHTML = _SVG_EYE_OPEN;
+        btn.setAttribute('aria-label', 'Mostrar contraseña');
+    });
+
+    // Limpiar hints y fortaleza
+    ['hint-name', 'hint-email', 'hint-confirm'].forEach(id => setRegHint(id, '', ''));
+    const wrap = document.getElementById('reg-strength-wrap');
+    const label = document.getElementById('reg-strength-label');
+    if (wrap)  wrap.classList.remove('visible');
+    if (label) { label.textContent = ''; label.className = 'reg-strength-label'; }
 }
 
 function showLogin(e) {
     if (e) e.preventDefault();
-    const loginCard = document.getElementById('login-card');
+    const loginCard    = document.getElementById('login-card');
     const registerCard = document.getElementById('register-card');
 
     registerCard.style.display = 'none';
-    loginCard.style.display = 'block';
-
-    // Add animation class
+    loginCard.style.display    = 'block';
     loginCard.classList.add('fade-in');
 
-    // Limpiar cualquier estado de error residual en los campos
-    const loginIdentifier = document.getElementById('login-identifier');
-    const loginPassword = document.getElementById('login-password');
+    // Limpiar formulario de registro por seguridad
+    const regFields = ['register-name', 'register-email', 'register-password', 'register-confirm'];
+    regFields.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.value = ''; el.classList.remove('input-error'); }
+        if ((id === 'register-password' || id === 'register-confirm') && el) el.type = 'password';
+    });
+    ['hint-name', 'hint-email', 'hint-confirm'].forEach(id => setRegHint(id, '', ''));
+    const wrap = document.getElementById('reg-strength-wrap');
+    if (wrap) wrap.classList.remove('visible');
 
+    // Limpiar errores del login
+    const loginIdentifier = document.getElementById('login-identifier');
+    const loginPassword   = document.getElementById('login-password');
     if (loginIdentifier) loginIdentifier.classList.remove('input-error');
-    if (loginPassword) loginPassword.classList.remove('input-error');
+    if (loginPassword)   loginPassword.classList.remove('input-error');
 }
 
 /**
@@ -763,9 +955,7 @@ function startLoadingSequence() {
     loadingView.style.display = 'flex';
     loadingView.classList.add('fade-in');
 
-    updateUserInterface(); // Set names
-
-    // Simulate network (reducido de 1500ms a 500ms)
+    // Esperar a que Firestore cargue los datos antes de mostrar el dashboard
     setTimeout(() => {
         // Check for placement test BEFORE showing dashboard
         if (checkPlacementStatus()) {
@@ -785,11 +975,14 @@ function startLoadingSequence() {
             dashboard.style.display = 'block';
             dashboard.classList.add('fade-in');
 
+            // Los datos de Firestore ya están cargados aquí — actualizar UI con nombre real
+            updateUserInterface();
+
             // Asegurar que el header esté visible al mostrar el dashboard
             const dashboardHeader = document.getElementById('dashboard-header');
             if (dashboardHeader) dashboardHeader.style.display = 'flex';
-        }, 300); // Reducido de 500ms a 300ms para la transición
-    }, 500); // 0.5s loading
+        }, 300);
+    }, 500);
 }
 
 /**
@@ -2106,10 +2299,10 @@ function renderExercise() {
     } else if (exercise.type === 'multiple-choice' || exercise.type === 'multiple_choice') {
         contentHTML = `
             <div class="question-container">
-                <h3 class="question-text">${exercise.question}</h3>
+                <h3 class="question-text">${escapeHTML(exercise.question)}</h3>
                 <div class="options-grid">
                     ${exercise.options.map((opt, i) => `
-                        <button class="option-btn" onclick="selectOption(${i})" data-index="${i}">${opt}</button>
+                        <button class="option-btn" onclick="selectOption(${i})" data-index="${i}">${escapeHTML(opt)}</button>
                     `).join('')}
                 </div>
             </div>
@@ -2117,7 +2310,7 @@ function renderExercise() {
     } else if (exercise.type === 'input') {
         contentHTML = `
             <div class="question-container">
-                <h3 class="question-text">${exercise.question}</h3>
+                <h3 class="question-text">${escapeHTML(exercise.question)}</h3>
                 <input type="text" id="answer-input" class="exercise-input" placeholder="Tu respuesta..." autocomplete="off">
             </div>
         `;
@@ -2228,7 +2421,7 @@ function checkAnswer() {
     if (isCorrect) {
         feedback.className = 'feedback success';
         // Estilo específico: "¡Correcto!" en verde oscuro, explicación en gris oscuro
-        feedback.innerHTML = `<i class="fas fa-check-circle"></i> <strong style="color: #15803d;">¡Correcto!</strong> <span style="color: #334155;">${explanation}</span>`;
+        feedback.innerHTML = `<i class="fas fa-check-circle"></i> <strong style="color: #15803d;">¡Correcto!</strong> <span style="color: #334155;">${escapeHTML(explanation)}</span>`;
         // playSound('correct');
         currentLessonPoints += 10;
 
@@ -2252,7 +2445,7 @@ function checkAnswer() {
 
         let retryMsg = "<br><small style='color: #ef4444; font-weight: 600;'>🔄 Repasaremos esto al final de la lección.</small>";
         // Estilo específico: "Incorrecto" en rojo oscuro, explicación en gris oscuro
-        feedback.innerHTML = `<i class="fas fa-times-circle"></i> <strong style="color: #b91c1c;">Incorrecto.</strong> <span style="color: #334155;">${explanation}</span>${retryMsg}`;
+        feedback.innerHTML = `<i class="fas fa-times-circle"></i> <strong style="color: #b91c1c;">Incorrecto.</strong> <span style="color: #334155;">${escapeHTML(explanation)}</span>${retryMsg}`;
         // playSound('wrong');
 
         // Solo descontar vida si NO es un reintento (Bug Fix)
@@ -2482,6 +2675,19 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error("Error resuming lesson", e);
             sessionStorage.removeItem('activeLessonState');
         }
+    }
+});
+
+/**
+ * Cuando el usuario regresa desde PayPal/Stripe usando el botón atrás,
+ * el navegador restaura la página desde el bfcache con el modal de
+ * "Redirigiendo..." aún abierto. Este listener lo cierra automáticamente.
+ */
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        // La página viene del bfcache (botón atrás desde PayPal/Stripe).
+        // El DOM de Swal queda en estado corrupto, así que recargamos limpio.
+        window.location.reload();
     }
 });
 

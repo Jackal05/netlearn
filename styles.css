@@ -1621,6 +1621,12 @@ h2 {
     border-inline: 2px solid #12B1D1;
 }
 
+/* El input dentro del wrapper del ojo mantiene su apariencia normal;
+   el botón se posiciona encima via absolute */
+.login-form-new .reg-input-wrapper .login-input {
+    margin-top: 0;
+}
+
 .login-form-new .forgot-password {
     display: block;
     margin-top: 10px;

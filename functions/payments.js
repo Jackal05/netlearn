@@ -214,13 +214,96 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
 //  Webhook de PayPal
 // ═════════════════════════════════════════════════════════════════════════════
 
-const crypto = require('crypto');
+/**
+ * Obtiene un token OAuth de PayPal usando Client Credentials.
+ * @returns {Promise<string>} access_token
+ */
+async function getPayPalAccessToken() {
+    const credentials = Buffer.from(
+        `${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
+    ).toString('base64');
+
+    const response = await fetch(
+        'https://api.paypal.com/v1/oauth2/token',
+        {
+            method:  'POST',
+            headers: {
+                'Authorization': `Basic ${credentials}`,
+                'Content-Type':  'application/x-www-form-urlencoded',
+            },
+            body: 'grant_type=client_credentials',
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error(`Error obteniendo token OAuth de PayPal: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.access_token;
+}
+
+/**
+ * Verifica la firma del webhook de PayPal usando la API oficial.
+ * https://developer.paypal.com/docs/api/webhooks/v1/#verify-webhook-signature_post
+ *
+ * @param {Object} headers  Headers de la petición HTTP
+ * @param {Object} body     Body del evento (ya parseado)
+ * @returns {Promise<boolean>}
+ */
+async function verifyPayPalWebhookSignature(headers, body) {
+    const webhookId = process.env.PAYPAL_WEBHOOK_ID;
+    if (!webhookId) {
+        throw new Error('PAYPAL_WEBHOOK_ID no configurado en variables de entorno.');
+    }
+
+    const accessToken = await getPayPalAccessToken();
+
+    const verifyPayload = {
+        auth_algo:         headers['paypal-auth-algo'],
+        cert_url:          headers['paypal-cert-url'],
+        transmission_id:   headers['paypal-transmission-id'],
+        transmission_sig:  headers['paypal-transmission-sig'],
+        transmission_time: headers['paypal-transmission-time'],
+        webhook_id:        webhookId,
+        webhook_event:     body,
+    };
+
+    const verifyResponse = await fetch(
+        'https://api.paypal.com/v1/notifications/verify-webhook-signature',
+        {
+            method:  'POST',
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Content-Type':  'application/json',
+            },
+            body: JSON.stringify(verifyPayload),
+        }
+    );
+
+    if (!verifyResponse.ok) {
+        throw new Error(`Error en la API de verificación de PayPal: ${verifyResponse.status}`);
+    }
+
+    const result = await verifyResponse.json();
+    return result.verification_status === 'SUCCESS';
+}
 
 exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) => {
-    // 1. Verificar la firma del webhook de PayPal (simplificado para el ejemplo)
-    // En producción, debes usar la API de PayPal para verificar la firma:
-    // https://developer.paypal.com/docs/api/webhooks/v1/#verify-webhook-signature_post
-    
+    // 1. Verificar la firma del webhook usando la API oficial de PayPal
+    let signatureValid;
+    try {
+        signatureValid = await verifyPayPalWebhookSignature(req.headers, req.body);
+    } catch (verifyErr) {
+        console.error('Error verificando firma del webhook de PayPal:', verifyErr.message);
+        return res.status(500).send('Error interno al verificar la firma del webhook.');
+    }
+
+    if (!signatureValid) {
+        console.warn('⚠️  Webhook de PayPal rechazado: firma inválida.');
+        return res.status(400).send('Webhook Error: firma inválida.');
+    }
+
     const event = req.body;
 
     if (event.event_type === 'CHECKOUT.ORDER.APPROVED') {
