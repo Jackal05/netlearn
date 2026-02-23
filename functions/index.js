@@ -180,7 +180,7 @@ exports.onUserDeleted = auth.user().onDelete(async (user) => {
 //  usando el Admin SDK (que omite las reglas).
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.validatePlanUpgrade = onCall({ region: 'us-central1' }, async (request) => {
+exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: true }, async (request) => {
     // El usuario debe estar autenticado
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para actualizar tu plan.');
@@ -264,7 +264,7 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1' }, async (request) 
 //  El servidor es la única fuente de verdad para esta métrica.
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.syncStreak = onCall({ region: 'us-central1' }, async (request) => {
+exports.syncStreak = onCall({ region: 'us-central1', cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
     }
@@ -380,7 +380,7 @@ async function assertRateLimit(key, maxRequests, windowSeconds) {
 //  No requiere autenticación (se usa durante el registro antes de crear cuenta).
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.checkUsernameAvailability = onCall({ region: 'us-central1' }, async (request) => {
+exports.checkUsernameAvailability = onCall({ region: 'us-central1', cors: true }, async (request) => {
     const username = request.data?.username;
 
     // Validación estricta de formato — rechaza queries arbitrarias
@@ -426,7 +426,7 @@ exports.checkUsernameAvailability = onCall({ region: 'us-central1' }, async (req
 //  solo uno tendrá éxito — la transacción Firestore es atómica.
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.claimUsername = onCall({ region: 'us-central1' }, async (request) => {
+exports.claimUsername = onCall({ region: 'us-central1', cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para reclamar un nombre.');
     }
@@ -514,7 +514,7 @@ exports.claimUsername = onCall({ region: 'us-central1' }, async (request) => {
 //  Esto evita completamente la exposición de emails a través de la API.
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.loginWithUsername = onCall({ region: 'us-central1' }, async (request) => {
+exports.loginWithUsername = onCall({ region: 'us-central1', cors: true }, async (request) => {
     const { username, password } = request.data ?? {};
 
     if (!username || typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
@@ -608,7 +608,7 @@ exports.loginWithUsername = onCall({ region: 'us-central1' }, async (request) =>
 //  o como variable de entorno en .env.local (Functions Emulator).
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.redeemPromoCode = onCall({ region: 'us-central1' }, async (request) => {
+exports.redeemPromoCode = onCall({ region: 'us-central1', cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para canjear un código.');
     }
@@ -652,7 +652,7 @@ exports.redeemPromoCode = onCall({ region: 'us-central1' }, async (request) => {
 //  Solo el propio usuario puede cancelar su suscripción.
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.cancelSubscription = onCall({ region: 'us-central1' }, async (request) => {
+exports.cancelSubscription = onCall({ region: 'us-central1', cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para cancelar tu suscripción.');
     }
@@ -852,7 +852,7 @@ function buildPasswordResetHtml(resetLink) {
 </html>`;
 }
 
-exports.sendPasswordResetEmail = onCall({ region: 'us-central1' }, async (request) => {
+exports.sendPasswordResetEmail = onCall({ region: 'us-central1', cors: true }, async (request) => {
     const email = (request.data?.email || '').trim().toLowerCase();
 
     // Validación básica de formato
