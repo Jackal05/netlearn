@@ -502,7 +502,7 @@ async function submitLogin() {
     const passwordInput = document.getElementById('login-password');
 
     const identifier = identifierInput.value.trim();
-    const password = passwordInput.value.trim();
+    const password = passwordInput.value; // No hacer trim() — las contraseñas pueden tener espacios intencionales
 
     // Validación básica antes de intentar login
     if (!identifier) {
@@ -651,7 +651,7 @@ function initRegisterListeners() {
         if (!v) { setRegHint('hint-name', '', ''); return; }
         if (v.length < 3)  { setRegHint('hint-name', 'Mínimo 3 caracteres', 'error'); return; }
         if (v.length > 30) { setRegHint('hint-name', 'Máximo 30 caracteres', 'error'); return; }
-        if (!/^[A-Za-z0-9_áéíóúÁÉÍÓÚñÑ ]+$/.test(v)) { setRegHint('hint-name', 'Solo letras, números y guión bajo', 'error'); return; }
+        if (!/^[a-zA-Z0-9_-]+$/.test(v)) { setRegHint('hint-name', 'Solo letras, números, _ y - (sin espacios ni tildes)', 'error'); return; }
         setRegHint('hint-name', '✓ Nombre válido', 'success');
         nameInput.classList.remove('input-error');
     });
@@ -707,8 +707,8 @@ async function submitRegister() {
         setRegHint('hint-name', 'Mínimo 3 caracteres', 'error');
         nameInput.classList.add('input-error');
         hasError = true;
-    } else if (!/^[A-Za-z0-9_áéíóúÁÉÍÓÚñÑ ]+$/.test(name)) {
-        setRegHint('hint-name', 'Solo letras, números y guión bajo', 'error');
+    } else if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
+        setRegHint('hint-name', 'Solo letras, números, _ y - (sin espacios ni tildes)', 'error');
         nameInput.classList.add('input-error');
         hasError = true;
     }

@@ -316,11 +316,19 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                 });
                 console.log(`⭐ Plan Pro activado para uid: ${uid} vía Stripe (expira: ${new Date(proExpiresAt).toISOString()})`);
             } else if (type === 'nodes') {
-                // Usar FieldValue.increment para evitar condiciones de carrera
-                await userRef.update({
-                    'stats.nodes': admin.firestore.FieldValue.increment(amount)
-                });
-                console.log(`💎 ${amount} Nodos añadidos a uid: ${uid} vía Stripe`);
+                // Anti-replay: verificar que este session_id no haya sido procesado antes.
+                // Stripe puede reenviar webhooks por reintentos — sin esto se acreditarían nodos dobles.
+                const usedRef  = db.collection('_usedPayments').doc(session.id);
+                const usedSnap = await usedRef.get();
+                if (!usedSnap.exists) {
+                    const batch = db.batch();
+                    batch.update(userRef, { 'stats.nodes': admin.firestore.FieldValue.increment(amount) });
+                    batch.set(usedRef, { uid, redeemedAt: Date.now(), type: 'nodes', source: 'stripe' });
+                    await batch.commit();
+                    console.log(`💎 ${amount} Nodos añadidos a uid: ${uid} vía Stripe (session: ${session.id})`);
+                } else {
+                    console.warn(`⚠️ Webhook Stripe duplicado ignorado — session ya procesada: ${session.id}`);
+                }
             }
         } catch (error) {
             console.error('Error actualizando Firestore desde Stripe Webhook:', error);

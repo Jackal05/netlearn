@@ -90,19 +90,10 @@ class FirebaseDB {
                 // Update last login timestamp
                 this.data.user.lastLogin = Date.now();
 
-                // Client-side expiry check: if plan is pro but timestamp has passed,
-                // downgrade locally and write to Firestore immediately without waiting
-                // for the nightly scheduled function.
-                const expiresAt = this.data.user?.proExpiresAt;
-                if (this.data.user?.plan === 'pro' && expiresAt && expiresAt <= Date.now()) {
-                    console.log('🔒 Suscripción Pro expirada detectada en login. Bajando a Free…');
-                    this.data.user.plan            = 'free';
-                    this.data.user.proSince        = null;
-                    this.data.user.proExpiresAt    = null;
-                    this.data.user.productId       = null;
-                    this.data.user.paymentProvider = null;
-                }
-
+                // NOTA: NO modificar user.plan desde el cliente — las Firestore Rules bloquean
+                // cambios de user.plan desde el cliente (solo Admin SDK puede escribirlo).
+                // El downgrade real lo ejecuta la Cloud Function checkExpiredSubscriptions (diaria).
+                // Para la UI, isPro() ya verifica proExpiresAt internamente y devuelve false si expiró.
                 this._scheduleSave();
             } catch (e) {
                 console.error('Error crítico cargando datos, cerrando sesión:', e);
@@ -629,7 +620,11 @@ class FirebaseDB {
         this._scheduleSave();
     }
 
-    /** Comprueba si un usuario existe por email (usado en algunos flujos de UI). */
+    /**
+     * Comprueba si un usuario existe por email.
+     * NOTA: fetchSignInMethodsForEmail está deprecada por Firebase (email enumeration).
+     * Solo usar en flujos internos donde el email ya fue ingresado por el propio usuario.
+     */
     async userExists(email) {
         try {
             const methods = await auth.fetchSignInMethodsForEmail(email);
