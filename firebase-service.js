@@ -23,7 +23,12 @@ const DEFAULT_DATA = {
         joinedDate: null,
         lastLogin: null,
         hasTakenPlacementTest: false,
-        plan: 'free'   // 'free' | 'pro'
+        plan: 'free',              // 'free' | 'pro'
+        proSince: null,            // timestamp de activación
+        proExpiresAt: null,        // timestamp de expiración ms
+        productId: null,           // 'pro_monthly' | 'pro_annual'
+        paymentProvider: null,     // 'stripe' | 'paypal'
+        paypalSubscriptionId: null // ID de suscripción recurrente de PayPal
     },
     stats: {
         points: 0,
@@ -84,6 +89,20 @@ class FirebaseDB {
                 
                 // Update last login timestamp
                 this.data.user.lastLogin = Date.now();
+
+                // Client-side expiry check: if plan is pro but timestamp has passed,
+                // downgrade locally and write to Firestore immediately without waiting
+                // for the nightly scheduled function.
+                const expiresAt = this.data.user?.proExpiresAt;
+                if (this.data.user?.plan === 'pro' && expiresAt && expiresAt <= Date.now()) {
+                    console.log('🔒 Suscripción Pro expirada detectada en login. Bajando a Free…');
+                    this.data.user.plan            = 'free';
+                    this.data.user.proSince        = null;
+                    this.data.user.proExpiresAt    = null;
+                    this.data.user.productId       = null;
+                    this.data.user.paymentProvider = null;
+                }
+
                 this._scheduleSave();
             } catch (e) {
                 console.error('Error crítico cargando datos, cerrando sesión:', e);
@@ -558,7 +577,11 @@ class FirebaseDB {
     }
 
     isPro() {
-        return this.getPlan() === 'pro';
+        if (this.getPlan() !== 'pro') return false;
+        const expiresAt = this.data.user?.proExpiresAt;
+        // If no expiry date is set (legacy), trust the plan flag
+        if (!expiresAt) return true;
+        return expiresAt > Date.now();
     }
 
     /**

@@ -2922,6 +2922,10 @@ h2 {
    ============================================ */
 
 /* Backdrop con blur */
+.swal2-container {
+    z-index: 9999 !important;
+}
+
 .swal2-container.swal2-backdrop-show,
 .swal2-container.swal2-noanimation {
     background: rgba(15, 23, 42, 0.55) !important;

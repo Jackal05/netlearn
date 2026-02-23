@@ -6,15 +6,18 @@
  *  ② onUserDeleted      Auth trigger — limpia Firestore al borrar la cuenta
  *  ③ validatePlanUpgrade  Callable  — sube el plan a "pro" de forma segura
  *  ④ syncStreak           Callable  — calcula y valida la racha en el servidor
+ *  ⑭ checkExpiredSubscriptions  Scheduled (daily) — baja a Free usuarios expirados y envía avisos
  *
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onSchedule }         = require('firebase-functions/v2/scheduler');
 const { auth }               = require('firebase-functions/v1');  // auth triggers solo en v1
 const admin                  = require('firebase-admin');
 require('dotenv').config();
 const stripe                 = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const nodemailer             = require('nodemailer');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -662,13 +665,65 @@ exports.cancelSubscription = onCall({ region: 'us-central1' }, async (request) =
         throw new HttpsError('not-found', 'Usuario no encontrado.');
     }
 
+    const userData             = snap.data().user || {};
+    const paymentProvider      = userData.paymentProvider;
+    const paypalSubscriptionId = userData.paypalSubscriptionId;
+
+    // Si es PayPal, cancelar la suscripción recurrente antes de limpiar Firestore
+    if (paymentProvider === 'paypal' && paypalSubscriptionId) {
+        try {
+            await cancelPayPalSubscription(paypalSubscriptionId);
+            console.log(`✅ Suscripción PayPal ${paypalSubscriptionId} cancelada para uid: ${uid}`);
+        } catch (e) {
+            console.error(`⚠️ Error cancelando suscripción PayPal ${paypalSubscriptionId}:`, e.message);
+        }
+    }
+
     await userRef.update({
-        'user.plan':        'free',
-        'user.cancelledAt': Date.now()
+        'user.plan':                 'free',
+        'user.cancelledAt':          Date.now(),
+        'user.proSince':             null,
+        'user.proExpiresAt':         null,
+        'user.productId':            null,
+        'user.paymentProvider':      null,
+        'user.paypalSubscriptionId': null,
     });
 
     return { success: true };
 });
+
+// ─── Helper: Cancela suscripción PayPal vía REST API ──────────────────────────
+async function cancelPayPalSubscription(subscriptionId) {
+    const credentials = Buffer.from(
+        `${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
+    ).toString('base64');
+
+    const tokenRes = await fetch('https://api-m.paypal.com/v1/oauth2/token', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Basic ${credentials}`,
+            'Content-Type':  'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+    });
+    const { access_token } = await tokenRes.json();
+
+    const cancelRes = await fetch(
+        `https://api-m.paypal.com/v1/billing/subscriptions/${subscriptionId}/cancel`,
+        {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${access_token}`,
+                'Content-Type':  'application/json',
+            },
+            body: JSON.stringify({ reason: 'Cancelled by user request' }),
+        }
+    );
+    // 422 = ya estaba cancelada — no es error fatal
+    if (!cancelRes.ok && cancelRes.status !== 422) {
+        throw new Error(`PayPal cancel API returned ${cancelRes.status}`);
+    }
+}
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  ⑫ createCheckoutSession
@@ -680,3 +735,377 @@ exports.createCheckoutSession = payments.createCheckoutSession;
 exports.stripeWebhook         = payments.stripeWebhook;
 exports.paypalWebhook         = payments.paypalWebhook;
 // loginWithUsername ya está definido y exportado arriba en este mismo archivo.
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑬ sendPasswordResetEmail
+//  Callable: genera el link de restablecimiento de contraseña con Admin SDK
+//  y envía un email HTML profesional de marca NetLearn via Gmail SMTP.
+//
+//  Variables de entorno requeridas en functions/.env:
+//    GMAIL_USER=tu@gmail.com
+//    GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx  (contraseña de aplicación de Google)
+// ═════════════════════════════════════════════════════════════════════════════
+
+// Transporter reutilizable (se crea una sola vez al arrancar la función)
+function getMailTransporter() {
+    return nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+            user: process.env.GMAIL_USER,
+            pass: process.env.GMAIL_APP_PASSWORD,
+        },
+    });
+}
+
+function buildPasswordResetHtml(resetLink) {
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Restablece tu contraseña – NetLearn</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 0;">
+    <tr>
+      <td align="center">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.10);">
+
+          <!-- Header -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);padding:36px 40px;text-align:center;">
+              <div style="color:#ffffff;font-size:28px;font-weight:800;letter-spacing:-0.5px;">NetLearn</div>
+              <div style="color:rgba(255,255,255,0.80);font-size:13px;margin-top:4px;letter-spacing:1px;text-transform:uppercase;">Conecta con el Conocimiento</div>
+            </td>
+          </tr>
+
+          <!-- Icon -->
+          <tr>
+            <td style="padding:36px 40px 0;text-align:center;">
+              <div style="display:inline-block;background:#e8f5fd;border-radius:50%;width:72px;height:72px;line-height:72px;font-size:32px;text-align:center;">🔑</div>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:24px 40px 8px;text-align:center;">
+              <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1B3B5F;">Restablece tu contraseña</h1>
+              <p style="margin:0 0 8px;font-size:15px;color:#475569;line-height:1.6;">
+                Recibimos una solicitud para restablecer la contraseña de tu cuenta en <strong>NetLearn</strong>.
+              </p>
+              <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
+                Haz clic en el botón de abajo para crear una nueva contraseña. El enlace expira en <strong>1 hora</strong>.
+              </p>
+            </td>
+          </tr>
+
+          <!-- CTA Button -->
+          <tr>
+            <td style="padding:0 40px 28px;text-align:center;">
+              <a href="${resetLink}" style="display:inline-block;background:linear-gradient(135deg,#049FD9 0%,#0077b6 100%);color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;padding:16px 40px;border-radius:10px;letter-spacing:0.3px;box-shadow:0 4px 14px rgba(4,159,217,0.40);">
+                Restablecer contraseña
+              </a>
+            </td>
+          </tr>
+
+          <!-- Divider -->
+          <tr>
+            <td style="padding:0 40px;">
+              <hr style="border:none;border-top:1px solid #e2e8f0;margin:0;">
+            </td>
+          </tr>
+
+          <!-- Security note -->
+          <tr>
+            <td style="padding:20px 40px;text-align:center;">
+              <p style="margin:0;font-size:13px;color:#94a3b8;line-height:1.6;">
+                Si no solicitaste este cambio, puedes ignorar este correo.<br>Tu contraseña no será modificada.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Fallback link -->
+          <tr>
+            <td style="padding:0 40px 28px;text-align:center;">
+              <p style="margin:0;font-size:12px;color:#cbd5e1;">
+                Si el botón no funciona, copia y pega este enlace en tu navegador:<br>
+                <a href="${resetLink}" style="color:#049FD9;word-break:break-all;font-size:11px;">${resetLink}</a>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background:#f8fafc;padding:20px 40px;text-align:center;border-top:1px solid #e2e8f0;">
+              <p style="margin:0;font-size:12px;color:#94a3b8;">
+                © ${new Date().getFullYear()} <strong>NetLearn</strong> · Desarrollado por Lama IT Solutions<br>
+                <a href="https://netlearn.net" style="color:#049FD9;text-decoration:none;">netlearn.net</a>
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+exports.sendPasswordResetEmail = onCall({ region: 'us-central1' }, async (request) => {
+    const email = (request.data?.email || '').trim().toLowerCase();
+
+    // Validación básica de formato
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new HttpsError('invalid-argument', 'Correo electrónico no válido.');
+    }
+
+    // Rate limit: máx. 3 envíos por correo cada 15 minutos
+    await assertRateLimit(`pwdReset:${email}`, 3, 900);
+
+    // Verificar que la cuenta existe antes de generar el link
+    // (evita revelar si un email existe o no — devuelve éxito en ambos casos)
+    let resetLink;
+    try {
+        resetLink = await admin.auth().generatePasswordResetLink(email, {
+            url: `${process.env.FRONTEND_URL || 'https://netlearn.net'}/`,
+        });
+    } catch (e) {
+        if (e.code === 'auth/user-not-found') {
+            // No revelar que el email no existe — respuesta silenciosa
+            return { success: true };
+        }
+        console.error('Error generando link de reset:', e);
+        throw new HttpsError('internal', 'No se pudo generar el enlace. Intenta de nuevo.');
+    }
+
+    // Configurar credenciales
+    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+        console.error('GMAIL_USER o GMAIL_APP_PASSWORD no configurados en .env');
+        throw new HttpsError('internal', 'El servicio de correo no está configurado.');
+    }
+
+    const transporter = getMailTransporter();
+
+    try {
+        await transporter.sendMail({
+            from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+            to:   email,
+            subject: 'Restablece tu contraseña de NetLearn',
+            html: buildPasswordResetHtml(resetLink),
+            text: `Hola,\n\nRecibimos una solicitud para restablecer la contraseña de tu cuenta en NetLearn.\n\nUsa el siguiente enlace (válido por 1 hora):\n${resetLink}\n\nSi no solicitaste este cambio, ignora este correo.\n\nEl equipo de NetLearn`,
+        });
+
+        console.log(`📧 Email de reset enviado a: ${email}`);
+        return { success: true };
+
+    } catch (e) {
+        console.error('Error enviando email:', e);
+        throw new HttpsError('internal', 'No se pudo enviar el correo. Intenta de nuevo más tarde.');
+    }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑭ checkExpiredSubscriptions
+//  Scheduled: se ejecuta diariamente a medianoche UTC.
+//  - Busca usuarios Pro cuya suscripción ya expiró → los baja a Free + envía email.
+//  - Busca usuarios Pro que expiran en los próximos 7 días → envía aviso previo.
+// ═════════════════════════════════════════════════════════════════════════════
+
+function buildExpirationHtml(name, expiresAt) {
+    const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tu suscripción Pro ha expirado – NetLearn</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 0;">
+    <tr><td align="center">
+      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.10);">
+        <tr>
+          <td style="background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);padding:36px 40px;text-align:center;">
+            <div style="color:#ffffff;font-size:28px;font-weight:800;letter-spacing:-0.5px;">NetLearn</div>
+            <div style="color:rgba(255,255,255,0.80);font-size:13px;margin-top:4px;letter-spacing:1px;text-transform:uppercase;">Conecta con el Conocimiento</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:36px 40px 0;text-align:center;">
+            <div style="display:inline-block;background:#fff3e0;border-radius:50%;width:72px;height:72px;line-height:72px;font-size:32px;text-align:center;">⏰</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 40px 8px;text-align:center;">
+            <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1B3B5F;">Tu suscripción Pro ha expirado</h1>
+            <p style="margin:0 0 8px;font-size:15px;color:#475569;line-height:1.6;">
+              Hola <strong>${name}</strong>, tu plan <strong>Pro</strong> expiró el <strong>${expiresStr}</strong>.
+            </p>
+            <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
+              Tu cuenta ha sido cambiada al plan <strong>Free</strong>. Puedes renovar en cualquier momento para recuperar el acceso a todo el contenido.
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 40px 28px;text-align:center;">
+            <a href="https://netlearn.net" style="display:inline-block;background:linear-gradient(135deg,#049FD9 0%,#0077b6 100%);color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;padding:16px 40px;border-radius:10px;letter-spacing:0.3px;box-shadow:0 4px 14px rgba(4,159,217,0.40);">
+              Renovar mi suscripción
+            </a>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f8fafc;padding:20px 40px;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="margin:0;font-size:12px;color:#94a3b8;">
+              © ${new Date().getFullYear()} <strong>NetLearn</strong> · Desarrollado por Lama IT Solutions<br>
+              <a href="https://netlearn.net" style="color:#049FD9;text-decoration:none;">netlearn.net</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+function buildExpiryWarningHtml(name, expiresAt) {
+    const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
+    const daysLeft   = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tu suscripción Pro expira pronto – NetLearn</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 0;">
+    <tr><td align="center">
+      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.10);">
+        <tr>
+          <td style="background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);padding:36px 40px;text-align:center;">
+            <div style="color:#ffffff;font-size:28px;font-weight:800;letter-spacing:-0.5px;">NetLearn</div>
+            <div style="color:rgba(255,255,255,0.80);font-size:13px;margin-top:4px;letter-spacing:1px;text-transform:uppercase;">Conecta con el Conocimiento</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:36px 40px 0;text-align:center;">
+            <div style="display:inline-block;background:#e8f4fd;border-radius:50%;width:72px;height:72px;line-height:72px;font-size:32px;text-align:center;">🔔</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 40px 8px;text-align:center;">
+            <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1B3B5F;">Tu suscripción expira en ${daysLeft} día${daysLeft === 1 ? '' : 's'}</h1>
+            <p style="margin:0 0 8px;font-size:15px;color:#475569;line-height:1.6;">
+              Hola <strong>${name}</strong>, tu plan <strong>Pro</strong> expirará el <strong>${expiresStr}</strong>.
+            </p>
+            <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
+              Renueva ahora para seguir disfrutando de acceso ilimitado a todos los cursos sin interrupciones.
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 40px 28px;text-align:center;">
+            <a href="https://netlearn.net" style="display:inline-block;background:linear-gradient(135deg,#049FD9 0%,#0077b6 100%);color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;padding:16px 40px;border-radius:10px;letter-spacing:0.3px;box-shadow:0 4px 14px rgba(4,159,217,0.40);">
+              Renovar mi suscripción
+            </a>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f8fafc;padding:20px 40px;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="margin:0;font-size:12px;color:#94a3b8;">
+              © ${new Date().getFullYear()} <strong>NetLearn</strong> · Desarrollado por Lama IT Solutions<br>
+              <a href="https://netlearn.net" style="color:#049FD9;text-decoration:none;">netlearn.net</a>
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+exports.checkExpiredSubscriptions = onSchedule(
+    { schedule: 'every 24 hours', region: 'us-central1', timeZone: 'UTC' },
+    async () => {
+        const now            = Date.now();
+        const in7Days        = now + 7 * 24 * 60 * 60 * 1000;
+        const transporter    = getMailTransporter();
+        const usersRef       = db.collection('users');
+
+        // ── 1. Usuarios expirados ────────────────────────────────────────────
+        const expiredSnap = await usersRef
+            .where('user.plan',        '==', 'pro')
+            .where('user.proExpiresAt', '<=', now)
+            .get();
+
+        let downgradeCount = 0;
+        for (const doc of expiredSnap.docs) {
+            const data  = doc.data();
+            const email = data.user?.email;
+            const name  = data.user?.name || 'usuario';
+            const exAt  = data.user?.proExpiresAt;
+
+            // Bajar a plan Free
+            await doc.ref.update({
+                'user.plan':            'free',
+                'user.proSince':        null,
+                'user.proExpiresAt':    null,
+                'user.productId':       null,
+                'user.paymentProvider': null,
+            });
+            downgradeCount++;
+
+            // Enviar email de expiración
+            if (email) {
+                try {
+                    await transporter.sendMail({
+                        from:    `"NetLearn" <${process.env.GMAIL_USER}>`,
+                        to:      email,
+                        subject: 'Tu suscripción Pro de NetLearn ha expirado',
+                        html:    buildExpirationHtml(name, exAt || now),
+                        text:    `Hola ${name},\n\nTu plan Pro expiró el ${new Date(exAt || now).toLocaleDateString('es-DO')}. Puedes renovar en netlearn.net`,
+                    });
+                    console.log(`📧 Email de expiración enviado a: ${email}`);
+                } catch (e) {
+                    console.error(`Error enviando email de expiración a ${email}:`, e);
+                }
+            }
+        }
+
+        // ── 2. Usuarios que expiran en los próximos 7 días ───────────────────
+        const soonSnap = await usersRef
+            .where('user.plan',        '==', 'pro')
+            .where('user.proExpiresAt', '>',  now)
+            .where('user.proExpiresAt', '<=', in7Days)
+            .get();
+
+        let warningCount = 0;
+        for (const doc of soonSnap.docs) {
+            const data  = doc.data();
+            const email = data.user?.email;
+            const name  = data.user?.name || 'usuario';
+            const exAt  = data.user?.proExpiresAt;
+
+            if (email) {
+                try {
+                    await transporter.sendMail({
+                        from:    `"NetLearn" <${process.env.GMAIL_USER}>`,
+                        to:      email,
+                        subject: `Tu suscripción Pro de NetLearn expira pronto`,
+                        html:    buildExpiryWarningHtml(name, exAt),
+                        text:    `Hola ${name},\n\nTu plan Pro expirará el ${new Date(exAt).toLocaleDateString('es-DO')}. Renueva en netlearn.net`,
+                    });
+                    console.log(`📧 Aviso de expiración enviado a: ${email}`);
+                    warningCount++;
+                } catch (e) {
+                    console.error(`Error enviando aviso de expiración a ${email}:`, e);
+                }
+            }
+        }
+
+        console.log(`✅ checkExpiredSubscriptions: ${downgradeCount} bajados a Free, ${warningCount} avisos enviados.`);
+    }
+);

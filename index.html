@@ -24,16 +24,19 @@
         default-src 'self';
         script-src  'self' 'unsafe-inline'
                     https://cdn.jsdelivr.net
-                    https://www.gstatic.com;
+                    https://www.gstatic.com
+                    https://apis.google.com;
         style-src   'self' 'unsafe-inline'
                     https://fonts.googleapis.com
                     https://cdnjs.cloudflare.com;
         font-src    'self'
                     https://fonts.gstatic.com
                     https://cdnjs.cloudflare.com;
-        img-src     'self' data: blob:;
+        img-src     'self' data: blob:
+                    https://www.gstatic.com;
         connect-src 'self'
                     https://*.googleapis.com
+                    https://www.gstatic.com
                     https://*.cloudfunctions.net
                     https://*.stripe.com
                     wss://*.firebaseio.com;
@@ -196,7 +199,7 @@
                     </button>
                 </div>
             </div>
-            <span class="agreement"><a href="#">Términos y condiciones</a></span>
+            <span class="agreement"><a href="#" onclick="showTermsAndConditions(event)">Términos y condiciones</a></span>
         </div>
 
         <!-- Register Card -->

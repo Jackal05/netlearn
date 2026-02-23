@@ -34,7 +34,7 @@
 
 const firebaseConfig = {
     apiKey:            "AIzaSyB7Vh6z7DHy0OVoO7p6MLz0_A3bWc2mAM0",
-    authDomain:        "netlearn-net-f0a15.firebaseapp.com",
+    authDomain:        "netlearn.net",
     projectId:         "netlearn-net-f0a15",
     storageBucket:     "netlearn-net-f0a15.firebasestorage.app",
     messagingSenderId: "712407132181",
@@ -45,16 +45,27 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 
 const auth = firebase.auth();
-const db   = firebase.firestore();
 
-// Habilitar persistencia offline
-db.enablePersistence({ synchronizeTabs: true }).catch(err => {
-    if (err.code === 'failed-precondition') {
-        // Múltiples pestañas abiertas — solo una puede tener persistencia activa
-    } else if (err.code === 'unimplemented') {
-        // Navegador no soporta IndexedDB (ej: modo incógnito en Safari)
-    }
-});
+// Inicializar Firestore solo si el SDK está cargado (reset-password.html
+// no lo necesita y no carga firebase-firestore-compat.js)
+let db = null;
+if (typeof firebase.firestore === 'function') {
+    try {
+        firebase.firestore().settings({
+            cacheSizeBytes: firebase.firestore.CACHE_SIZE_UNLIMITED
+        });
+    } catch (e) { /* ya inicializado */ }
+
+    db = firebase.firestore();
+
+    db.enablePersistence({ synchronizeTabs: true }).catch(err => {
+        if (err.code === 'failed-precondition') {
+            // Múltiples pestañas abiertas — solo una puede tener persistencia activa
+        } else if (err.code === 'unimplemented') {
+            // Navegador no soporta IndexedDB (ej: modo incógnito en Safari)
+        }
+    });
+}
 
 // Solo mostrar mensajes de inicialización en entorno de desarrollo local
 if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {

@@ -892,30 +892,201 @@ async function loginWithGoogle() {
 
 // Exponer al scope global para los onclick del HTML
 if (typeof window !== 'undefined') {
-    window.loginWithGoogle = loginWithGoogle;
+    window.loginWithGoogle        = loginWithGoogle;
+    window.forgotPassword         = forgotPassword;
+    window.showTermsAndConditions = showTermsAndConditions;
+    window.showRegister           = showRegister;
+    window.showLogin              = showLogin;
+    window.toggleRegisterPw       = toggleRegisterPw;
 }
 
 function forgotPassword(e) {
     if (e) e.preventDefault();
     Swal.fire({
         title: 'Recuperar Contraseña',
-        text: 'Ingresa tu correo electrónico y te enviaremos las instrucciones.',
+        html: `
+            <div style="text-align:center; margin-bottom:16px;">
+                <div style="display:inline-flex; align-items:center; justify-content:center; width:64px; height:64px; background:#e8f5fd; border-radius:50%; margin-bottom:12px;">
+                    <i class="fas fa-lock" style="font-size:28px; color:#049FD9;"></i>
+                </div>
+                <p style="font-size:14px; color:#6b7280; line-height:1.6; margin:0;">
+                    Ingresa tu correo electrónico y te enviaremos un enlace para restablecer tu contraseña.
+                </p>
+            </div>`,
         input: 'email',
-        inputPlaceholder: 'tu@email.com',
+        inputPlaceholder: 'tu@correo.com',
+        inputAttributes: { autocomplete: 'email', 'aria-label': 'Correo electrónico' },
         showCancelButton: true,
-        confirmButtonText: 'Enviar',
+        confirmButtonText: '<i class="fas fa-paper-plane" style="margin-right:6px;"></i> Enviar enlace',
         cancelButtonText: 'Cancelar',
         confirmButtonColor: '#049FD9',
-        validationMessage: 'Por favor ingresa un correo válido'
+        reverseButtons: true,
+        customClass: { input: 'swal-email-input' },
+        preConfirm: (email) => {
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                Swal.showValidationMessage('Por favor ingresa un correo electrónico válido');
+                return false;
+            }
+            return email;
+        }
     }).then(async (result) => {
-        if (result.isConfirmed) {
+        if (result.isConfirmed && result.value) {
+            const emailValue = result.value;
+
+            // Mostrar loading mientras se envía
+            Swal.fire({
+                title: 'Enviando...',
+                html: `<p style="color:#6b7280; font-size:14px;">Estamos procesando tu solicitud.</p>`,
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                didOpen: () => Swal.showLoading()
+            });
+
             try {
-                await auth.sendPasswordResetEmail(result.value);
-                showCustomAlert('¡Correo enviado!', `Hemos enviado un enlace de recuperación a ${result.value}`, 'success');
-            } catch (e) {
-                showCustomAlert('Error', 'No se pudo enviar el correo. Verifica que la dirección sea correcta.', 'error');
+                // Llamar a la Cloud Function que envía el correo de marca NetLearn
+                const sendReset = firebase.functions().httpsCallable('sendPasswordResetEmail');
+                await sendReset({ email: emailValue });
+
+                // Notificación de éxito mejorada
+                Swal.fire({
+                    title: '¡Correo enviado!',
+                    html: `
+                        <div style="text-align:center; padding:4px 0;">
+                            <div style="display:inline-flex; align-items:center; justify-content:center; width:64px; height:64px; background:#d1fae5; border-radius:50%; margin-bottom:16px;">
+                                <i class="fas fa-envelope-open-text" style="font-size:26px; color:#059669;"></i>
+                            </div>
+                            <p style="font-size:15px; color:#374151; line-height:1.7; margin:0 0 10px;">
+                                Hemos enviado un enlace de recuperación a
+                            </p>
+                            <p style="font-size:14px; font-weight:700; color:#049FD9; background:#f0f9ff; border-radius:8px; padding:8px 16px; display:inline-block; margin:0 0 14px; word-break:break-all;">
+                                ${emailValue}
+                            </p>
+                            <p style="font-size:13px; color:#9ca3af; margin:0;">
+                                <i class="fas fa-clock" style="margin-right:4px;"></i> El enlace expira en <strong>1 hora</strong>.<br>
+                                Revisa también tu carpeta de <strong>spam</strong>.
+                            </p>
+                        </div>`,
+                    confirmButtonText: 'Entendido',
+                    confirmButtonColor: '#049FD9',
+                    showClass: { popup: 'swal2-show' },
+                });
+
+            } catch (err) {
+                console.error('Error al enviar correo de recuperación:', err);
+                let msg = 'No se pudo enviar el correo. Inténtalo de nuevo más tarde.';
+                if (err.code === 'functions/resource-exhausted') {
+                    msg = 'Demasiados intentos. Por favor espera unos minutos antes de volver a intentarlo.';
+                }
+                Swal.fire({
+                    title: 'Error al enviar',
+                    html: `
+                        <div style="text-align:center; padding:4px 0;">
+                            <div style="display:inline-flex; align-items:center; justify-content:center; width:64px; height:64px; background:#fee2e2; border-radius:50%; margin-bottom:16px;">
+                                <i class="fas fa-exclamation-triangle" style="font-size:26px; color:#dc2626;"></i>
+                            </div>
+                            <p style="font-size:15px; color:#374151; line-height:1.6; margin:0 0 12px;">${msg}</p>
+                            <p style="font-size:13px; color:#9ca3af; margin:0;">
+                                Si el problema persiste, escríbenos a<br>
+                                <a href="mailto:netlearnapp@gmail.com" style="color:#049FD9; font-weight:600; text-decoration:none;">netlearnapp@gmail.com</a>
+                            </p>
+                        </div>`,
+                    confirmButtonText: 'Entendido',
+                    confirmButtonColor: '#049FD9',
+                });
             }
         }
+    });
+}
+
+function showTermsAndConditions(e) {
+    if (e) e.preventDefault();
+    Swal.fire({
+        title: '',
+        html: `
+        <div style="text-align:left; font-family:'Nunito',sans-serif; max-height:65vh; overflow-y:auto; padding:0 4px;">
+
+            <div style="text-align:center; margin-bottom:20px; padding-bottom:16px; border-bottom:2px solid #e5e7eb;">
+                <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn" style="height:50px; margin-bottom:8px;">
+                <h2 style="font-size:20px; font-weight:800; color:#1e3a8a; margin:0;">Términos y Condiciones</h2>
+                <p style="font-size:12px; color:#9ca3af; margin:4px 0 0;">Última actualización: 22 de febrero de 2026</p>
+            </div>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">1. Aceptación de los Términos</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">Al acceder a NetLearn, crear una cuenta o utilizar cualquiera de nuestros servicios, aceptas estar legalmente vinculado por estos Términos y Condiciones. Si no estás de acuerdo, debes abstenerte de usar la plataforma.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">2. Descripción del Servicio</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">NetLearn es una plataforma educativa en línea especializada en tecnologías de redes y comunicaciones (Cisco CCNA, redes TCP/IP, seguridad de redes, entre otros). Ofrecemos lecciones interactivas, evaluaciones y seguimiento de progreso tanto en planes gratuitos como de pago.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">3. Elegibilidad y Registro</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">Para usar NetLearn debes tener al menos 13 años de edad. Al registrarte, te comprometes a proporcionar información veraz, actualizada y completa. Eres responsable de mantener la confidencialidad de tus credenciales y de toda actividad realizada bajo tu cuenta.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">4. Planes y Suscripciones</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;"><strong>Plan Gratuito:</strong> Acceso limitado a módulos y lecciones seleccionadas sin costo alguno.<br><strong>Plan Pro:</strong> Acceso completo a todos los contenidos, lecciones avanzadas y funciones premium mediante suscripción de pago. Los precios, períodos y condiciones específicas se detallan en la sección de planes dentro de la plataforma. Los pagos son procesados de forma segura a través de plataformas certificadas (Stripe). No se realizan reembolsos salvo en los casos expresamente previstos por la ley.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">5. Propiedad Intelectual</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">Todo el contenido de NetLearn —incluyendo textos, gráficos, logotipos, íconos, imágenes, videos, audio y código fuente— es propiedad exclusiva de NetLearn o de sus licenciantes y está protegido por las leyes de propiedad intelectual aplicables. Queda prohibida su reproducción, distribución o uso comercial sin autorización expresa por escrito.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">6. Uso Aceptable</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">Al usar la plataforma, te comprometes a no:</p>
+                <ul style="font-size:13px; color:#4b5563; line-height:1.8; padding-left:18px; margin-top:4px;">
+                    <li>Compartir, revender o distribuir el acceso a tu cuenta.</li>
+                    <li>Copiar, descargar o extraer contenido protegido.</li>
+                    <li>Intentar vulnerar la seguridad, los sistemas o los datos de la plataforma.</li>
+                    <li>Usar la plataforma para actividades ilegales o que infrinjan derechos de terceros.</li>
+                    <li>Publicar contenido ofensivo, engañoso o que viole derechos de autor.</li>
+                </ul>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">7. Privacidad y Datos Personales</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">Recopilamos y procesamos tus datos personales de conformidad con nuestra Política de Privacidad vigente. Los datos se utilizan exclusivamente para la prestación del servicio, mejora de la plataforma y comunicación relacionada con tu cuenta. No vendemos ni cedemos tus datos a terceros sin tu consentimiento, salvo los casos requeridos por ley.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">8. Limitación de Responsabilidad</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">NetLearn no garantiza que el servicio esté disponible de forma ininterrumpida, libre de errores o completamente seguro. En ningún caso seremos responsables por daños indirectos, incidentales, especiales o consecuentes derivados del uso o la imposibilidad de uso del servicio, incluyendo pérdida de datos o ganancias.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">9. Modificaciones al Servicio y Términos</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">NetLearn se reserva el derecho de modificar estos Términos y Condiciones en cualquier momento. Los cambios sustanciales serán notificados mediante correo electrónico o aviso visible en la plataforma. El uso continuado del servicio tras la notificación implica la aceptación de los cambios.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">10. Terminación de Cuenta</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">NetLearn puede suspender o cancelar tu acceso en caso de incumplimiento de estos términos, actividad fraudulenta o por decisión editorial, con o sin previo aviso. También puedes solicitar la eliminación de tu cuenta en cualquier momento contactando al soporte.</p>
+            </section>
+
+            <section style="margin-bottom:18px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">11. Ley Aplicable y Jurisdicción</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">Estos Términos se rigen por las leyes de la República Dominicana. Cualquier disputa será sometida a los tribunales competentes de dicha jurisdicción, sin perjuicio de las normativas de protección al consumidor que pudieran aplicarse.</p>
+            </section>
+
+            <section style="margin-bottom:8px;">
+                <h3 style="font-size:15px; font-weight:700; color:#049FD9; margin-bottom:6px;">12. Contacto</h3>
+                <p style="font-size:13px; color:#4b5563; line-height:1.6;">Para consultas sobre estos Términos, escríbenos a: <a href="mailto:netlearnapp@gmail.com" style="color:#049FD9; text-decoration:none; font-weight:600;">netlearnapp@gmail.com</a></p>
+            </section>
+
+            <div style="text-align:center; margin-top:16px; padding-top:14px; border-top:1px solid #e5e7eb;">
+                <p style="font-size:11px; color:#9ca3af;">© 2026 NetLearn. Todos los derechos reservados.</p>
+            </div>
+        </div>`,
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#049FD9',
+        width: '600px',
+        showClass: { popup: 'swal2-show' },
+        customClass: { popup: 'terms-modal-popup' }
     });
 }
 
@@ -939,7 +1110,8 @@ function resetPasswordLoggedIn() {
     }).then(async (result) => {
         if (result.isConfirmed) {
             try {
-                await auth.sendPasswordResetEmail(email);
+                const sendReset = firebase.functions().httpsCallable('sendPasswordResetEmail');
+                await sendReset({ email });
                 showCustomAlert('¡Enlace enviado!', 'Revisa tu bandeja de entrada para continuar.', 'success');
             } catch (e) {
                 showCustomAlert('Error', 'No se pudo enviar el correo. Intenta de nuevo más tarde.', 'error');
@@ -2044,6 +2216,26 @@ async function processPayment() {
  * Muestra el modal para gestionar la suscripción Pro (Cancelar)
  */
 function showManageProModal() {
+    const u = DB.data.user;
+
+    // Nombre del plan
+    const planName = u.productId === 'pro_monthly' ? 'Pro Mensual' : 'Pro Anual';
+
+    // Fecha de activación
+    const sinceStr = u.proSince
+        ? new Date(u.proSince).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
+        : '—';
+
+    // Fecha de próximo cobro / expiración
+    const expiresStr = u.proExpiresAt
+        ? new Date(u.proExpiresAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
+        : '—';
+
+    // Proveedor de pago
+    const providerLabel = u.paymentProvider === 'paypal' ? 'PayPal'
+        : u.paymentProvider === 'stripe' ? 'Tarjeta (Stripe)'
+        : '—';
+
     Swal.fire({
         html: `
             <div style="text-align: center; padding: 10px 0;">
@@ -2056,11 +2248,19 @@ function showManageProModal() {
                 <div style="background: var(--input-bg); border-radius: 16px; padding: 20px; text-align: left; border: 1px solid var(--input-border); margin-bottom: 24px;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
                         <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Plan actual</span>
-                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">Pro Anual</span>
+                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">${planName}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
-                        <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Próximo cobro</span>
-                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">21 Feb 2027</span>
+                        <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Activo desde</span>
+                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">${sinceStr}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                        <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Expira el</span>
+                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">${expiresStr}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                        <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Pago realizado con</span>
+                        <span style="color: var(--heading-color); font-weight: 800; font-size: 14px;">${providerLabel}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between;">
                         <span style="color: var(--text-muted); font-weight: 600; font-size: 14px;">Estado</span>
@@ -2117,7 +2317,13 @@ function confirmCancelSubscription() {
             try {
                 const cancelCF = firebase.functions().httpsCallable('cancelSubscription');
                 await cancelCF();
-                DB.data.user.plan = 'free'; // Sincronizar memoria
+                // Limpiar todos los campos pro en memoria
+                DB.data.user.plan                 = 'free';
+                DB.data.user.proSince              = null;
+                DB.data.user.proExpiresAt          = null;
+                DB.data.user.productId             = null;
+                DB.data.user.paymentProvider       = null;
+                DB.data.user.paypalSubscriptionId  = null;
                 updateStatsDisplay();
                 updateProfileStats();
                 renderLessonList();
@@ -2711,8 +2917,24 @@ function checkPaymentStatus() {
     if (paymentStatus === 'success') {
         // Limpiar la URL
         window.history.replaceState({}, document.title, window.location.pathname);
-        
-        // Mostrar mensaje de éxito
+
+        // Con PayPal Subscriptions el webhook puede tardar varios segundos en
+        // activar el plan. Hacemos polling a Firestore hasta 20 seg antes de
+        // mostrar el modal de éxito, para que el usuario vea su estado actualizado.
+        async function waitForPlanActivation(timeoutMs = 20000) {
+            const interval = 2000;
+            const start    = Date.now();
+            while (Date.now() - start < timeoutMs) {
+                await new Promise(r => setTimeout(r, interval));
+                try {
+                    // Refrescar datos desde Firestore
+                    await DB._loadFromFirestore();
+                } catch (_) { /* ignorar errores de red durante polling */ }
+                if (DB.isPro()) return true;
+            }
+            return DB.isPro();
+        }
+
         Swal.fire({
             html: `
                 <div style="text-align: center; padding: 10px 0;">
@@ -2720,22 +2942,39 @@ function checkPaymentStatus() {
                         <i class="fas fa-check" style="font-size: 40px; color: white;"></i>
                     </div>
                     <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">¡Pago Exitoso!</h2>
-                    <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Tu transacción se ha completado correctamente. Los cambios pueden tardar unos segundos en reflejarse.</p>
+                    <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">Tu transacción se ha completado correctamente. Activando tu plan…</p>
                 </div>
             `,
-            showConfirmButton: true,
-            confirmButtonText: 'Continuar',
-            confirmButtonColor: '#10b981',
-            customClass: {
-                popup: 'premium-success-popup',
-                confirmButton: 'btn-premium-success'
+            allowOutsideClick: false,
+            showConfirmButton: false,
+            didOpen: () => {
+                Swal.showLoading();
+                waitForPlanActivation().then(activated => {
+                    Swal.fire({
+                        html: `
+                            <div style="text-align: center; padding: 10px 0;">
+                                <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(16, 185, 129, 0.4);">
+                                    <i class="fas fa-${activated ? 'crown' : 'check'}" style="font-size: 40px; color: white;"></i>
+                                </div>
+                                <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">${activated ? '¡Bienvenido a Pro!' : '¡Pago recibido!'}</h2>
+                                <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">${activated ? 'Tu plan Pro ya está activo. ¡Disfruta el acceso ilimitado!' : 'Tu pago fue procesado. Si los cambios no se reflejan en unos minutos, recarga la página.'}</p>
+                            </div>
+                        `,
+                        showConfirmButton: true,
+                        confirmButtonText: activated ? '¡Empezar a aprender!' : 'Continuar',
+                        confirmButtonColor: '#10b981',
+                        customClass: { popup: 'premium-success-popup', confirmButton: 'btn-premium-success' },
+                        width: '450px',
+                        padding: '30px'
+                    }).then(() => {
+                        updateStatsDisplay();
+                        updateProfileStats();
+                        renderLessonList();
+                    });
+                });
             },
             width: '450px',
             padding: '30px'
-        }).then(() => {
-            // Forzar actualización de la UI
-            updateStatsDisplay();
-            renderLessonList();
         });
     } else if (paymentStatus === 'cancel') {
         // Limpiar la URL
