@@ -560,9 +560,9 @@ exports.loginWithUsername = onCall({ region: 'us-central1' }, async (request) =>
     // 2. Verificar credenciales contra Firebase Auth REST API
     //    El API key de Firebase es público por diseño, pero la verificación
     //    ocurre en el servidor — el email nunca llega al cliente.
-    const apiKey = process.env.FIREBASE_API_KEY;
+    const apiKey = process.env.WEBAPP_API_KEY;
     if (!apiKey) {
-        console.error('FIREBASE_API_KEY no configurada en variables de entorno.');
+        console.error('WEBAPP_API_KEY no configurada en variables de entorno.');
         throw new HttpsError('internal', 'El sistema de autenticación no está configurado.');
     }
 
