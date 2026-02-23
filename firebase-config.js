@@ -34,7 +34,7 @@
 
 const firebaseConfig = {
     apiKey:            "AIzaSyB7Vh6z7DHy0OVoO7p6MLz0_A3bWc2mAM0",
-    authDomain:        "netlearn.net",
+    authDomain:        "netlearn-net-f0a15.firebaseapp.com",
     projectId:         "netlearn-net-f0a15",
     storageBucket:     "netlearn-net-f0a15.firebasestorage.app",
     messagingSenderId: "712407132181",
