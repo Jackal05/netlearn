@@ -1006,7 +1006,7 @@ function showTermsAndConditions(e) {
         <div style="text-align:left; font-family:'Nunito',sans-serif; max-height:65vh; overflow-y:auto; padding:0 4px;">
 
             <div style="text-align:center; margin-bottom:20px; padding-bottom:16px; border-bottom:2px solid #e5e7eb;">
-                <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn" style="height:50px; margin-bottom:8px;">
+                <img src="${new URL('assets/img/netlearn-sin-fondo.png', window.location.href).href}" alt="NetLearn" style="height:50px; margin-bottom:8px;">
                 <h2 style="font-size:20px; font-weight:800; color:#1e3a8a; margin:0;">Términos y Condiciones</h2>
                 <p style="font-size:12px; color:#9ca3af; margin:4px 0 0;">Última actualización: 22 de febrero de 2026</p>
             </div>
