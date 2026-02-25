@@ -16,6 +16,11 @@
 
 const SCHEMA_VERSION = 1;
 
+// Clave de localStorage para el respaldo local de datos de usuario.
+// Se usa como red de seguridad cuando Firestore no puede recibir las escrituras
+// (por un adblocker, pérdida de conexión, regla que rechaza temporalmente, etc.).
+const BACKUP_KEY = 'netlearn_data_backup';
+
 const DEFAULT_DATA = {
     user: {
         name: null,
@@ -65,14 +70,17 @@ class FirebaseDB {
         // Escucha cambios de autenticación
         auth.onAuthStateChanged(user => this._handleAuthChange(user));
 
-        // Garantizar que cualquier guardado pendiente baje a IndexedDB/Firestore
-        // de forma síncrona si el usuario cierra la pestaña antes de 800ms
+        // Garantizar que cualquier guardado pendiente se persista si el usuario
+        // cierra la pestaña antes de que se cumpla el debounce de 800ms.
+        // localStorage es SÍNCRONO → se garantiza antes del unload.
+        // ref.set() es asíncrono → best-effort; puede no completarse.
         window.addEventListener('beforeunload', () => {
+            this._saveBackupToStorage(); // Síncrono y fiable
             if (this._saveTimer) {
                 clearTimeout(this._saveTimer);
                 const ref = this._userRef();
                 if (ref) {
-                    ref.set(this.data, { merge: true });
+                    ref.set(this.data, { merge: true }); // Best-effort
                 }
             }
         });
@@ -159,12 +167,63 @@ class FirebaseDB {
             console.warn('Documento de usuario no disponible tras el registro. ' +
                 'Puede recargar la página si el perfil no aparece.');
         }
+
+        // ── Recuperación desde respaldo local ───────────────────────────────
+        // Si durante la sesión anterior Firestore no pudo recibir las escrituras
+        // (adblocker, sin conexión, etc.), el respaldo de localStorage puede
+        // contener progreso más reciente que el documento en Firestore.
+        // Comparamos _savedAt (cuándo se guardó el backup) con user.lastLogin
+        // (cuándo Firestore fue escrito por última vez exitosamente).
+        const backup = this._loadBackupFromStorage();
+        if (backup && backup._uid === this._uid) {
+            const backupSavedAt = backup._savedAt || 0;
+            const firestoreLastLogin = snap.exists ? (snap.data().user?.lastLogin || 0) : 0;
+            if (backupSavedAt > firestoreLastLogin) {
+                console.info('[FirebaseDB] Recuperando progreso desde respaldo local ' +
+                    `(backup: ${new Date(backupSavedAt).toLocaleTimeString()}, ` +
+                    `Firestore: ${new Date(firestoreLastLogin).toLocaleTimeString()})`);
+                const { _uid, _savedAt, ...backupData } = backup;
+                this.data = this._mergeWithDefault(backupData);
+                this.syncOfflineLives();
+                // Re-intentar sincronizar el progreso recuperado con Firestore
+                this._scheduleSave();
+            }
+        }
+        // ────────────────────────────────────────────────────────────────────
     }
 
     /** Guarda this.data en Firestore con debounce de 800ms. */
     _scheduleSave() {
         if (this._saveTimer) clearTimeout(this._saveTimer);
+        // Respaldo síncrono inmediato en localStorage: si Firestore falla
+        // (adblocker, sin conexión, etc.) este respaldo sirve para recuperar
+        // el progreso en la próxima sesión.
+        this._saveBackupToStorage();
         this._saveTimer = setTimeout(() => this._flushToFirestore(), 800);
+    }
+
+    /** Persiste this.data en localStorage como respaldo local. */
+    _saveBackupToStorage() {
+        if (!this._uid) return;
+        try {
+            localStorage.setItem(BACKUP_KEY, JSON.stringify({
+                ...this.data,
+                _uid: this._uid,
+                _savedAt: Date.now()
+            }));
+        } catch (e) {
+            // localStorage lleno (muy raro) o deshabilitado en este navegador
+        }
+    }
+
+    /** Lee el respaldo de localStorage. Devuelve null si no existe o está corrupto. */
+    _loadBackupFromStorage() {
+        try {
+            const raw = localStorage.getItem(BACKUP_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
     }
 
     /**
@@ -176,27 +235,37 @@ class FirebaseDB {
         await this._flushToFirestore();
     }
 
-    async _flushToFirestore() {
+    async _flushToFirestore(retryCount = 0) {
         try {
             const ref = this._userRef();
             if (!ref) return;
             // Usar merge: true para no sobreescribir campos actualizados por Cloud Functions (ej. racha, plan)
             await ref.set(this.data, { merge: true });
+            // Write exitoso — el respaldo local ya está cubierto por Firestore.
+            this._saveBackupToStorage(); // actualizar _savedAt del backup al momento del éxito
         } catch (e) {
-            // Registrar el código de error explícitamente para facilitar el diagnóstico.
-            // Los errores más comunes que bloquean el guardado silenciosamente son:
-            //   • permission-denied  → la regla Firestore rechazó la escritura (revisar validUserFields/validStatsFields)
-            //   • unavailable        → sin conexión (con enablePersistence la escritura se reintenta automáticamente)
             const code = e?.code || 'unknown';
-            console.error(`[FirebaseDB] Error guardando en Firestore (${code}):`, e);
 
-            // Si es un error de permisos, mostrar en consola los datos que fallaron
-            // para facilitar la depuración de la regla que rechazó la escritura.
+            // permission-denied = regla rechazó la escritura (no reintentamos, es definitivo)
             if (code === 'permission-denied') {
+                console.error(`[FirebaseDB] Write rechazado por Firestore Rules:`, e);
                 console.warn('[FirebaseDB] Datos que intentaron guardarse (user/stats):', {
                     user: this.data?.user,
                     stats: this.data?.stats
                 });
+                return;
+            }
+
+            // Para errores de red/adblocker (unavailable, ERR_BLOCKED_BY_CLIENT, etc.)
+            // reintentamos con backoff exponencial: 2s, 4s, 8s (máx 3 reintentos).
+            const MAX_RETRIES = 3;
+            if (retryCount < MAX_RETRIES) {
+                const delayMs = Math.pow(2, retryCount + 1) * 1000; // 2s, 4s, 8s
+                console.warn(`[FirebaseDB] Error guardando (${code}), reintentando en ${delayMs / 1000}s...`);
+                setTimeout(() => this._flushToFirestore(retryCount + 1), delayMs);
+            } else {
+                console.error(`[FirebaseDB] No se pudo guardar en Firestore tras ${MAX_RETRIES} intentos (${code}). ` +
+                    'El progreso está respaldado en localStorage.');
             }
         }
     }
@@ -371,6 +440,17 @@ class FirebaseDB {
      * Cierra la sesión del usuario actual.
      */
     async logout() {
+        // Forzar guardado en Firestore antes de cerrar sesión.
+        // Si tiene éxito, Firestore ya tiene todo → limpiamos el respaldo local.
+        // Si falla (adblocker, sin conexión), el respaldo queda intacto para
+        // que la próxima sesión pueda recuperar el progreso.
+        try {
+            await this.forceSave();
+            // Firestore recibió el guardado: el respaldo local ya no es necesario.
+            localStorage.removeItem(BACKUP_KEY);
+        } catch (e) {
+            // No limpiar el backup — se usará para recuperación en el próximo login.
+        }
         await auth.signOut();
         this.data = this._deepCopy(DEFAULT_DATA);
         this._uid = null;
