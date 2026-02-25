@@ -8,34 +8,70 @@
     /* Light Theme (Default) */
     --bg-gradient-start: #049FD9;
     --bg-gradient-end: #1E3A8A;
+
+    /* Text */
     --text-color: #1f2937;
     --text-muted: #4b5563;
+    --text-primary: #1f2937;
+    /* alias de --text-color */
+    --text-secondary: #4b5563;
+    /* alias de --text-muted */
+
+    /* Cards / surfaces */
     --card-bg: white;
     --card-border: transparent;
-    /* No border in light mode cards usually */
     --card-shadow: rgba(0, 0, 0, 0.1);
+    --surface-bg: #f8fafc;
+    /* fondos interiores suaves */
+    --surface-border: #e2e8f0;
+    /* bordes suaves */
+
+    /* Inputs */
     --input-bg: white;
     --input-border: #e2e8f0;
     --input-text: #1f2937;
+    --border-color: #e2e8f0;
+    /* alias de --input-border */
+
+    /* Brand */
+    --primary-color: #049FD9;
     --heading-color: #1B3B5F;
+
+    /* Misc */
     --node-border: white;
     --node-shadow: rgba(0, 100, 150, 0.5);
 }
 
 .dark-mode {
-    /* Deep Dark Theme (Refined) */
+    /* Deep Dark Theme */
     --bg-gradient-start: #0f172a;
     --bg-gradient-end: #1e293b;
+
+    /* Text */
     --text-color: #f8fafc;
     --text-muted: #cbd5e1;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+
+    /* Cards / surfaces */
     --card-bg: rgba(30, 41, 59, 0.7);
-    /* Translucent for glassmorphism */
     --card-border: rgba(255, 255, 255, 0.1);
     --card-shadow: rgba(0, 0, 0, 0.4);
+    --surface-bg: #1e293b;
+    /* fondos interiores oscuros */
+    --surface-border: rgba(255, 255, 255, 0.08);
+
+    /* Inputs */
     --input-bg: rgba(30, 41, 59, 0.9);
     --input-border: #475569;
     --input-text: #f8fafc;
+    --border-color: #475569;
+
+    /* Brand */
+    --primary-color: #12b6e8;
     --heading-color: #f8fafc;
+
+    /* Misc */
     --node-border: white;
     --node-shadow: rgba(0, 100, 150, 0.5);
 }
@@ -4350,4 +4386,145 @@ h2 {
 
 .dark-mode .btn-cancel-sub:hover {
     background: rgba(239, 68, 68, 0.1) !important;
+}
+
+/* ============================================================
+   PLAN BADGES — Profile view (usa clases en lugar de inline styles)
+   ============================================================ */
+
+.plan-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 16px;
+    border-radius: 20px;
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.plan-badge-pro {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: white;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    box-shadow: 0 3px 10px rgba(245, 158, 11, 0.4);
+}
+
+.plan-badge-free {
+    background: var(--surface-bg);
+    color: var(--text-secondary);
+    border: 1px solid var(--surface-border);
+}
+
+.plan-upgrade-link {
+    color: #f59e0b;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.plan-upgrade-link:hover {
+    text-decoration: underline;
+}
+
+/* ============================================================
+   SWEETALERT2 — MODO OSCURO GLOBAL (swal-themed)
+   Todos los Swal.fire sin background hardcodeado usan esto.
+   ============================================================ */
+
+.dark-mode .swal2-popup.swal-themed,
+.dark-mode .swal2-popup {
+    background: #1e293b !important;
+    border: 1px solid rgba(100, 116, 139, 0.25) !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6) !important;
+    border-radius: 20px !important;
+}
+
+.dark-mode .swal2-title {
+    color: #f1f5f9 !important;
+}
+
+.dark-mode .swal2-html-container {
+    color: #94a3b8 !important;
+}
+
+.dark-mode .swal2-html-container label {
+    color: #cbd5e1 !important;
+}
+
+/* ============================================================
+   DARK MODE — Overrides para colores hardcodeados en modales JS
+   Usa selectores [style*="..."] para capturar inline styles
+   ============================================================ */
+
+/* Fondos claros genéricos (#f8fafc, #f1f5f9, white) → oscuro */
+.dark-mode .swal2-html-container div[style*="background:#f8fafc"],
+.dark-mode .swal2-html-container div[style*="background: #f8fafc"],
+.dark-mode .swal2-html-container div[style*="background:#f1f5f9"],
+.dark-mode .swal2-html-container div[style*="background: #f1f5f9"],
+.dark-mode .swal2-html-container div[style*="background:white"],
+.dark-mode .swal2-html-container div[style*="background: white"] {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+}
+
+/* Textos oscuros hardcodeados (#1e293b, #1f2937) → claros */
+.dark-mode .swal2-html-container h2[style*="color:#1e293b"],
+.dark-mode .swal2-html-container h2[style*="color: #1e293b"],
+.dark-mode .swal2-html-container h2[style*="color:#1f2937"],
+.dark-mode .swal2-html-container p[style*="color:#1e293b"],
+.dark-mode .swal2-html-container span[style*="color:#0f172a"],
+.dark-mode .swal2-html-container span[style*="color: #0f172a"] {
+    color: #f1f5f9 !important;
+}
+
+/* Textos secundarios hardcodeados (#64748b, #475569) → claros */
+.dark-mode .swal2-html-container p[style*="color:#64748b"],
+.dark-mode .swal2-html-container p[style*="color: #64748b"],
+.dark-mode .swal2-html-container div[style*="color:#64748b"],
+.dark-mode .swal2-html-container span[style*="color:#64748b"] {
+    color: #94a3b8 !important;
+}
+
+/* Badge "ACTIVA" verde — mantener en dark mode */
+.dark-mode .swal2-html-container span[style*="background:#dcfce7"] {
+    background: rgba(22, 163, 74, 0.2) !important;
+    color: #4ade80 !important;
+}
+
+/* Refill energy card en game.js */
+.dark-mode .swal2-html-container div[style*="background:#f1f5f9"][style*="border-radius:12px"] {
+    background: #0f172a !important;
+    color: #94a3b8 !important;
+}
+
+.dark-mode .swal2-html-container div[style*="background:#f1f5f9"] div[style*="color:#64748b"] {
+    color: #94a3b8 !important;
+}
+
+/* ============================================================
+   ANIMACIONES DARK MODE — smooth transition
+   ============================================================ */
+
+*,
+*::before,
+*::after {
+    transition-property: background-color, border-color, color, box-shadow;
+    transition-duration: 0.25s;
+    transition-timing-function: ease;
+}
+
+/* Excluir elementos que no deben transicionar (evita flash en inputs) */
+input,
+textarea,
+select,
+.spinner,
+[class*="fa-"],
+.lesson-energy,
+.duo-bg,
+.duo-cap,
+.duo-bolt,
+.swal2-popup,
+.swal2-backdrop-show {
+    transition: none !important;
 }

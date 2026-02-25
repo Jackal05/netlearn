@@ -98,8 +98,7 @@ function exitLesson() {
         cancelButtonColor: '#64748b',
         confirmButtonText: 'Sí, salir',
         cancelButtonText: 'Continuar aprendiendo',
-        background: '#fff',
-        borderRadius: '16px'
+        customClass: { popup: 'swal-themed' }
     }).then((result) => {
         if (result.isConfirmed) returnToLessons();
     });

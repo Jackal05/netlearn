@@ -76,9 +76,9 @@ function updateProfileStats() {
     const planBadge = document.getElementById('profile-plan-badge');
     if (planBadge) {
         if (DB.isPro()) {
-            planBadge.innerHTML = `<span style="background:linear-gradient(135deg,#f59e0b,#d97706);color:white;padding:5px 18px;border-radius:20px;font-weight:800;font-size:14px;letter-spacing:0.5px;box-shadow:0 3px 10px rgba(245,158,11,0.4)"><i class="fas fa-crown"></i> NetLearn Pro</span>`;
+            planBadge.innerHTML = `<span class="plan-badge plan-badge-pro"><i class="fas fa-crown"></i> NetLearn Pro</span>`;
         } else {
-            planBadge.innerHTML = `<span style="background:#f1f5f9;color:#64748b;padding:5px 16px;border-radius:20px;font-weight:700;font-size:13px;">Plan Gratuito &nbsp;<a href="#" onclick="showUpgradeModal();return false;" style="color:#f59e0b;font-weight:800;">→ Mejorar</a></span>`;
+            planBadge.innerHTML = `<span class="plan-badge plan-badge-free">Plan Gratuito &nbsp;<a href="#" onclick="showUpgradeModal();return false;" class="plan-upgrade-link">→ Mejorar</a></span>`;
         }
     }
 }
