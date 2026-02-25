@@ -218,32 +218,46 @@ class FirebaseDB {
             await auth.createUserWithEmailAndPassword(email, password);
 
             // Reclamar el nombre elegido de forma atómica.
-            // onUserCreated ya reservó un nombre derivado del email como fallback;
-            // claimUsername remplaza esa reserva por el nombre que el usuario eligió,
-            // garantizando que dos registros simultáneos con el mismo nombre
-            // solo uno tendrá éxito (transacción Firestore atómica).
+            // onUserCreated reserva un nombre derivado del email como fallback;
+            // claimUsername lo reemplaza por el que el usuario eligió.
+            const normalizedName = name.trim().toLowerCase();
             try {
                 const claimCF = functions.httpsCallable('claimUsername');
-                const result = await claimCF({ username: name });
-                if (!result.data?.success) {
-                    // No debería llegar aquí (la CF lanza HttpsError si falla),
-                    // pero lo manejamos como precaución
-                    console.warn('claimUsername no devolvió success=true:', result.data);
+                const result = await claimCF({ username: normalizedName });
+                if (result.data?.success) {
+                    // Actualizar en memoria INMEDIATAMENTE para evitar la race condition:
+                    // onAuthStateChanged puede haber cargado el nombre del email antes
+                    // de que claimUsername actualizara Firestore — sobreescribimos aquí.
+                    if (this.data?.user) {
+                        this.data.user.name = normalizedName;
+                    }
                 }
             } catch (claimErr) {
-                // Si el nombre fue tomado por otra cuenta justo en este instante,
-                // borrar la cuenta recién creada y notificar al usuario.
                 if (claimErr.code === 'functions/already-exists') {
                     await auth.currentUser?.delete();
                     return { success: false, errorCode: 'NAME_EXISTS', field: 'name' };
                 }
-                // Para otros errores (red, timeout), loguear pero dejar continuar:
-                // el usuario tendrá el nombre derivado del email y podrá cambiarlo más tarde.
                 console.warn('No se pudo reclamar el nombre elegido:', claimErr.message);
             }
 
-            // _handleAuthChange → _loadFromFirestore esperará a que el documento
-            // esté disponible antes de mostrar el dashboard.
+            // Enviar correo de verificación desde netlearnapp@gmail.com via Cloud Function
+            try {
+                const sendVerif = functions.httpsCallable('sendVerificationEmail');
+                await sendVerif({});
+            } catch (verifErr) {
+                console.warn('No se pudo enviar correo de verificación:', verifErr.message);
+            }
+
+            // Recargar desde Firestore para asegurar consistencia total
+            // (por si hay latencia entre claimUsername y la lectura del trigger)
+            try {
+                if (auth.currentUser) {
+                    await this._loadFromFirestore();
+                }
+            } catch (reloadErr) {
+                console.warn('No se pudo recargar datos tras registro:', reloadErr.message);
+            }
+
             return { success: true };
 
         } catch (e) {

@@ -281,6 +281,76 @@
         </div>
     </div>
 
+    <!-- Verify Email View (Full Screen) -->
+    <div id="verify-email-view" class="full-screen-view" style="display: none;">
+        <div class="login-card" style="max-width:420px; text-align:center; padding: 44px 40px;">
+
+            <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn"
+                style="height:50px; margin-bottom:20px; opacity:.9;">
+
+            <!-- Icono animado -->
+            <div
+                style="width:80px;height:80px;background:linear-gradient(135deg,rgba(4,159,217,0.15) 0%,rgba(27,59,95,0.15) 100%);border:2px solid rgba(4,159,217,0.3);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 22px;font-size:34px;">
+                📧
+            </div>
+
+            <h2
+                style="font-size:22px;font-weight:800;color:var(--text-primary);margin-bottom:12px;letter-spacing:-0.3px;">
+                Verifica tu correo
+            </h2>
+            <p style="font-size:13.5px;color:var(--text-secondary);line-height:1.7;margin-bottom:28px;">
+                Enviamos un enlace de verificación a<br>
+                <strong id="verify-email-display" style="color:#049FD9;font-weight:700;">tu correo
+                    electrónico</strong>.<br>
+                Haz clic en él para activar tu cuenta.
+            </p>
+
+            <!-- Botón principal -->
+            <button onclick="checkEmailVerified()" style="
+                width:100%; margin-bottom:11px; padding:14px 20px;
+                background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);
+                color:#fff; font-size:15px; font-weight:700; font-family:inherit;
+                border:none; border-radius:14px; cursor:pointer;
+                box-shadow:0 6px 20px rgba(4,159,217,0.35);
+                transition:transform 0.15s,box-shadow 0.15s;
+                display:flex; align-items:center; justify-content:center; gap:9px;"
+                onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 10px 28px rgba(4,159,217,0.45)'"
+                onmouseout="this.style.transform='';this.style.boxShadow='0 6px 20px rgba(4,159,217,0.35)'"
+                onmousedown="this.style.transform='scale(0.97)'" onmouseup="this.style.transform=''">
+                <i class="fas fa-check-circle"></i> Ya verifiqué, continuar
+            </button>
+
+            <!-- Botón secundario -->
+            <button onclick="resendVerificationEmail()" style="
+                width:100%; margin-bottom:11px; padding:13px 20px;
+                background:transparent;
+                color:var(--text-primary); font-size:14px; font-weight:600; font-family:inherit;
+                border:1.5px solid rgba(4,159,217,0.4); border-radius:14px; cursor:pointer;
+                transition:all 0.15s;
+                display:flex; align-items:center; justify-content:center; gap:9px;"
+                onmouseover="this.style.borderColor='#049FD9';this.style.background='rgba(4,159,217,0.08)'"
+                onmouseout="this.style.borderColor='rgba(4,159,217,0.4)';this.style.background='transparent'">
+                <i class="fas fa-paper-plane" style="color:#049FD9;"></i> Reenviar correo
+            </button>
+
+            <!-- Botón fantasma -->
+            <button onclick="logoutUser()" style="
+                width:100%; padding:10px 20px;
+                background:transparent; border:none;
+                color:var(--text-secondary); font-size:13px; font-weight:500; font-family:inherit;
+                cursor:pointer; border-radius:10px; transition:background 0.15s;
+                display:flex; align-items:center; justify-content:center; gap:7px;"
+                onmouseover="this.style.background='rgba(255,255,255,0.06)'"
+                onmouseout="this.style.background='transparent'">
+                <i class="fas fa-sign-out-alt" style="opacity:0.6;"></i> Cambiar de cuenta
+            </button>
+
+            <p style="font-size:12px;color:var(--text-secondary);margin-top:18px;opacity:0.5;">
+                ¿No lo encuentras? Revisa la carpeta de spam.
+            </p>
+        </div>
+    </div>
+
     <!-- Main App Dashboard (Hidden initially) -->
     <div id="app-dashboard" style="display: none;" role="main">
         <div class="container">

@@ -98,24 +98,80 @@ function initRegisterListeners() {
     const confirmInput = document.getElementById('register-confirm');
     if (!nameInput) return;
 
+    // ── Timers de debounce ────────────────────────────────────────────────────
+    let nameTimer = null;
+    let emailTimer = null;
+
+    // ── Nombre de usuario ─────────────────────────────────────────────────────
     nameInput.addEventListener('input', () => {
         const v = nameInput.value.trim();
+        clearTimeout(nameTimer);
+
         if (!v) { setRegHint('hint-name', '', ''); return; }
         if (v.length < 3) { setRegHint('hint-name', 'Mínimo 3 caracteres', 'error'); return; }
         if (v.length > 30) { setRegHint('hint-name', 'Máximo 30 caracteres', 'error'); return; }
-        if (!/^[a-zA-Z0-9_-]+$/.test(v)) { setRegHint('hint-name', 'Solo letras, números, _ y - (sin espacios ni tildes)', 'error'); return; }
-        setRegHint('hint-name', '✓ Nombre válido', 'success');
-        nameInput.classList.remove('input-error');
+        if (!/^[a-zA-Z0-9_-]+$/.test(v)) {
+            setRegHint('hint-name', 'Solo letras, números, _ y - (sin espacios ni tildes)', 'error');
+            return;
+        }
+
+        // Formato válido → verificar disponibilidad tras 700ms de pausa
+        setRegHint('hint-name', '⏳ Comprobando disponibilidad...', '');
+
+        nameTimer = setTimeout(async () => {
+            try {
+                const checkCF = firebase.functions().httpsCallable('checkUsernameAvailability');
+                const result = await checkCF({ username: v });
+                if (result.data.available) {
+                    setRegHint('hint-name', '✓ Nombre disponible', 'success');
+                    nameInput.classList.remove('input-error');
+                } else {
+                    setRegHint('hint-name', '✗ Ese nombre ya está en uso', 'error');
+                    nameInput.classList.add('input-error');
+                }
+            } catch (e) {
+                // Si la CF falla, no bloquear al usuario — se validará al enviar
+                setRegHint('hint-name', '✓ Formato válido', 'success');
+                nameInput.classList.remove('input-error');
+            }
+        }, 700);
     });
 
+    // ── Correo electrónico ────────────────────────────────────────────────────
     emailInput.addEventListener('input', () => {
         const v = emailInput.value.trim();
+        clearTimeout(emailTimer);
+
         if (!v) { setRegHint('hint-email', '', ''); return; }
-        const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-        if (!ok) { setRegHint('hint-email', 'Correo no válido', 'error'); }
-        else { setRegHint('hint-email', '✓ Correo válido', 'success'); emailInput.classList.remove('input-error'); }
+
+        const formatOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+        if (!formatOk) {
+            setRegHint('hint-email', 'Correo no válido', 'error');
+            return;
+        }
+
+        // Formato válido → verificar disponibilidad tras 700ms de pausa
+        setRegHint('hint-email', '⏳ Comprobando disponibilidad...', '');
+
+        emailTimer = setTimeout(async () => {
+            try {
+                const checkCF = firebase.functions().httpsCallable('checkEmailAvailability');
+                const result = await checkCF({ email: v });
+                if (result.data.available) {
+                    setRegHint('hint-email', '✓ Correo disponible', 'success');
+                    emailInput.classList.remove('input-error');
+                } else {
+                    setRegHint('hint-email', '✗ Este correo ya está registrado', 'error');
+                    emailInput.classList.add('input-error');
+                }
+            } catch (e) {
+                setRegHint('hint-email', '✓ Formato válido', 'success');
+                emailInput.classList.remove('input-error');
+            }
+        }, 700);
     });
 
+    // ── Contraseña ────────────────────────────────────────────────────────────
     passwordInput.addEventListener('input', () => {
         const v = passwordInput.value;
         updateRegisterStrengthBar(v);
@@ -393,6 +449,32 @@ async function loginWithGoogle() {
     showCustomAlert('Error con Google', msg, 'error');
 }
 
+// ─── Email Verification ───────────────────────────────────────────────────────
+
+/**
+ * Reenvía el correo de verificación de cuenta al usuario actual.
+ * Llama a la Cloud Function sendVerificationEmail.
+ */
+async function resendVerificationEmail() {
+    try {
+        const sendVerif = firebase.functions().httpsCallable('sendVerificationEmail');
+        const result = await sendVerif({});
+
+        if (result.data?.alreadyVerified) {
+            showCustomAlert('Ya verificado', 'Tu correo ya está verificado. ¡Todo listo!', 'success');
+        } else {
+            showCustomAlert('¡Correo enviado!', 'Revisa tu bandeja de entrada y haz clic en el enlace de verificación.', 'success');
+        }
+    } catch (err) {
+        console.error('Error reenviando verificación:', err);
+        if (err.code === 'functions/resource-exhausted') {
+            showCustomAlert('Demasiados intentos', 'Espera unos minutos antes de volver a solicitar el correo.', 'warning');
+        } else {
+            showCustomAlert('Error', 'No se pudo enviar el correo. Inténtalo de nuevo más tarde.', 'error');
+        }
+    }
+}
+
 // ─── Password Recovery ────────────────────────────────────────────────────────
 
 function forgotPassword(e) {
@@ -616,6 +698,44 @@ function showTermsAndConditions(e) {
 
 // ─── Loading & Logout ─────────────────────────────────────────────────────────
 
+function showVerifyEmailView() {
+    const verifyView = document.getElementById('verify-email-view');
+    const loadingView = document.getElementById('loading-view');
+    if (loadingView) loadingView.style.display = 'none';
+
+    // Mostrar el correo del usuario actual
+    const emailEl = document.getElementById('verify-email-display');
+    if (emailEl && auth.currentUser?.email) {
+        emailEl.textContent = auth.currentUser.email;
+    }
+
+    if (verifyView) verifyView.style.display = 'flex';
+}
+
+/**
+ * Recarga el token del usuario para ver si ya verificó el correo.
+ * Si sí, continúa al dashboard. Si no, notifica que aún no.
+ */
+async function checkEmailVerified() {
+    try {
+        await auth.currentUser.reload();
+        if (auth.currentUser.emailVerified) {
+            // Ocultar verify-email-view ANTES de llamar startLoadingSequence
+            const verifyView = document.getElementById('verify-email-view');
+            if (verifyView) verifyView.style.display = 'none';
+            startLoadingSequence();
+        } else {
+            showCustomAlert(
+                'Correo no verificado',
+                'Aún no hemos recibido tu verificación. Revisa tu bandeja de entrada (y spam).',
+                'info'
+            );
+        }
+    } catch (e) {
+        showCustomAlert('Error', 'No se pudo verificar el estado. Inténtalo de nuevo.', 'error');
+    }
+}
+
 function startLoadingSequence() {
     const loadingView = document.getElementById('loading-view');
     const dashboard = document.getElementById('app-dashboard');
@@ -623,28 +743,66 @@ function startLoadingSequence() {
     loadingView.style.display = 'flex';
     loadingView.classList.add('fade-in');
 
-    setTimeout(() => {
-        if (checkPlacementStatus()) {
-            loadingView.style.display = 'none';
-            loadingView.classList.remove('fade-in');
-            return;
-        }
-
-        DB.updateStreak();
-        updateStatsDisplay();
-
-        loadingView.classList.add('fade-out');
-        setTimeout(() => {
-            loadingView.style.display = 'none';
-            loadingView.classList.remove('fade-in', 'fade-out');
+    // ── Safety timeout: si algo cuelga, resuelve el loading después de 7s ──────
+    const safetyTimer = setTimeout(() => {
+        console.warn('startLoadingSequence: safety timeout alcanzado, forzando resolución');
+        loadingView.style.display = 'none';
+        if (!checkPlacementStatus()) {
             dashboard.style.display = 'block';
-            dashboard.classList.add('fade-in');
+            const h = document.getElementById('dashboard-header');
+            if (h) h.style.display = 'flex';
+        }
+    }, 7000);
 
-            updateUserInterface();
+    setTimeout(async () => {
+        try {
+            // ── Gate: verificación de correo ──────────────────────────────
+            if (auth.currentUser && !auth.currentUser.emailVerified) {
+                try { await auth.currentUser.reload(); } catch (_) { /* ignorar */ }
 
-            const dashboardHeader = document.getElementById('dashboard-header');
-            if (dashboardHeader) dashboardHeader.style.display = 'flex';
-        }, 300);
+                if (!auth.currentUser.emailVerified) {
+                    clearTimeout(safetyTimer);
+                    showVerifyEmailView();
+                    return;
+                }
+            }
+            // ──────────────────────────────────────────────────────────────
+
+            clearTimeout(safetyTimer);
+
+            if (checkPlacementStatus()) {
+                loadingView.style.display = 'none';
+                loadingView.classList.remove('fade-in');
+                return;
+            }
+
+            DB.updateStreak();
+            updateStatsDisplay();
+
+            loadingView.classList.add('fade-out');
+            setTimeout(() => {
+                loadingView.style.display = 'none';
+                loadingView.classList.remove('fade-in', 'fade-out');
+                dashboard.style.display = 'block';
+                dashboard.classList.add('fade-in');
+
+                updateUserInterface();
+
+                const dashboardHeader = document.getElementById('dashboard-header');
+                if (dashboardHeader) dashboardHeader.style.display = 'flex';
+            }, 300);
+
+        } catch (err) {
+            // Nunca dejar el loading colgado — siempre fallback al dashboard
+            console.error('Error en startLoadingSequence:', err);
+            clearTimeout(safetyTimer);
+            loadingView.style.display = 'none';
+            if (!checkPlacementStatus()) {
+                dashboard.style.display = 'block';
+                const h = document.getElementById('dashboard-header');
+                if (h) h.style.display = 'flex';
+            }
+        }
     }, 500);
 }
 
@@ -677,4 +835,6 @@ if (typeof window !== 'undefined') {
     window.toggleRegisterPw = toggleRegisterPw;
     window.logoutUser = logoutUser;
     window.resetPasswordLoggedIn = resetPasswordLoggedIn;
+    window.resendVerificationEmail = resendVerificationEmail;
+    window.checkEmailVerified = checkEmailVerified;
 }

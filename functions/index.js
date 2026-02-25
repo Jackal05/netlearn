@@ -12,12 +12,12 @@
  */
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { onSchedule }         = require('firebase-functions/v2/scheduler');
-const { auth }               = require('firebase-functions/v1');  // auth triggers solo en v1
-const admin                  = require('firebase-admin');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { auth } = require('firebase-functions/v1');  // auth triggers solo en v1
+const admin = require('firebase-admin');
 require('dotenv').config();
-const stripe                 = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const nodemailer             = require('nodemailer');
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const nodemailer = require('nodemailer');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -31,24 +31,24 @@ const SCHEMA_VERSION = 1;
 function defaultData(name, email) {
     return {
         user: {
-            name:                   name  || null,
-            email:                  email || null,
-            joinedDate:             Date.now(),
-            lastLogin:              Date.now(),
-            hasTakenPlacementTest:  false,
-            plan:                  'free'
+            name: name || null,
+            email: email || null,
+            joinedDate: Date.now(),
+            lastLogin: Date.now(),
+            hasTakenPlacementTest: false,
+            plan: 'free'
         },
         stats: {
-            points:         0,
-            nodes:          500,
-            streak:         0,
-            lives:          5,
-            nextLifeRegen:  null,
-            lastLoginDate:  null
+            points: 0,
+            nodes: 500,
+            streak: 0,
+            lives: 5,
+            nextLifeRegen: null,
+            lastLoginDate: null
         },
         progress: {
             completedLessons: [],
-            unlockedModules:  [0]
+            unlockedModules: [0]
         },
         meta: {
             version: SCHEMA_VERSION
@@ -88,13 +88,13 @@ exports.onUserCreated = auth.user().onCreate(async (user) => {
             : `${baseName}_${Math.floor(Math.random() * 9000) + 1000}`;
 
         const usernameRef = db.collection('usernames').doc(candidate);
-        const userRef     = db.collection('users').doc(uid);
-        const data        = defaultData(candidate, email);
+        const userRef = db.collection('users').doc(uid);
+        const data = defaultData(candidate, email);
 
         try {
             await db.runTransaction(async (tx) => {
                 const usernameSnap = await tx.get(usernameRef);
-                const userSnap     = await tx.get(userRef);
+                const userSnap = await tx.get(userRef);
 
                 if (!usernameSnap.exists) {
                     // Reservar el nombre y crear el documento de usuario
@@ -147,7 +147,7 @@ exports.onUserDeleted = auth.user().onDelete(async (user) => {
     try {
         // Obtener el nombre de usuario antes de borrar el documento,
         // para poder liberar también la entrada en la colección 'usernames'
-        const userRef  = db.collection('users').doc(uid);
+        const userRef = db.collection('users').doc(uid);
         const userSnap = await userRef.get();
         const username = userSnap.exists ? userSnap.data()?.user?.name : null;
 
@@ -157,9 +157,8 @@ exports.onUserDeleted = auth.user().onDelete(async (user) => {
         }
 
         await Promise.all(ops);
-        console.log(`🗑️  Docs Firestore eliminados para: ${email} (${uid})${
-            username ? ` — nombre liberado: '${username}'` : ''
-        }`);
+        console.log(`🗑️  Docs Firestore eliminados para: ${email} (${uid})${username ? ` — nombre liberado: '${username}'` : ''
+            }`);
     } catch (e) {
         console.error(`❌ Error al eliminar docs para ${uid}:`, e);
     }
@@ -186,7 +185,7 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para actualizar tu plan.');
     }
 
-    const uid          = request.auth.uid;
+    const uid = request.auth.uid;
     const paymentToken = request.data?.paymentToken;
 
     if (!paymentToken) {
@@ -223,7 +222,7 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
 
     try {
         const userRef = db.collection('users').doc(uid);
-        const snap    = await userRef.get();
+        const snap = await userRef.get();
 
         if (!snap.exists) {
             throw new HttpsError('not-found', 'Usuario no encontrado en la base de datos.');
@@ -236,11 +235,11 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
         // Marcar el PaymentIntent como usado (batch atómico)
         const batch = db.batch();
         batch.update(userRef, {
-            'user.plan':      'pro',
-            'user.proSince':  Date.now()
+            'user.plan': 'pro',
+            'user.proSince': Date.now()
         });
         batch.set(usedRef, {
-            uid:       uid,
+            uid: uid,
             redeemedAt: Date.now()
         });
         await batch.commit();
@@ -273,23 +272,23 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: ['https://netlearn.ne
 
     try {
         const userRef = db.collection('users').doc(uid);
-        const snap    = await userRef.get();
+        const snap = await userRef.get();
 
         if (!snap.exists) {
             throw new HttpsError('not-found', 'Usuario no encontrado.');
         }
 
-        const data      = snap.data();
-        const stats     = data.stats || {};
-        const today     = new Date().toISOString().split('T')[0]; // YYYY-MM-DD (UTC)
+        const data = snap.data();
+        const stats = data.stats || {};
+        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD (UTC)
         const lastLogin = stats.lastLoginDate || null;
 
         // Si ya se sincronizó hoy, devolver sin cambios
         if (lastLogin === today) {
             return {
-                success:   true,
-                changed:   false,
-                streak:    stats.streak || 0,
+                success: true,
+                changed: false,
+                streak: stats.streak || 0,
                 lastLogin: today
             };
         }
@@ -300,7 +299,7 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: ['https://netlearn.ne
             // Primera vez
             newStreak = 1;
         } else {
-            const yesterday    = new Date();
+            const yesterday = new Date();
             yesterday.setDate(yesterday.getDate() - 1);
             const yesterdayStr = yesterday.toISOString().split('T')[0];
 
@@ -310,15 +309,15 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: ['https://netlearn.ne
         }
 
         await userRef.update({
-            'stats.streak':        newStreak,
+            'stats.streak': newStreak,
             'stats.lastLoginDate': today
         });
 
         console.log(`📅 Racha actualizada uid ${uid}: ${newStreak} días (antes: ${stats.streak})`);
         return {
-            success:   true,
-            changed:   true,
-            streak:    newStreak,
+            success: true,
+            changed: true,
+            streak: newStreak,
             lastLogin: today
         };
 
@@ -346,10 +345,10 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,30}$/;
 // ═════════════════════════════════════════════════════════════════════════════
 
 async function assertRateLimit(key, maxRequests, windowSeconds) {
-    const ref      = db.collection('_rateLimits').doc(key);
-    const now      = Date.now();
+    const ref = db.collection('_rateLimits').doc(key);
+    const now = Date.now();
     const windowMs = windowSeconds * 1000;
-    const ttl      = now + windowMs;
+    const ttl = now + windowMs;
 
     const allowed = await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
@@ -381,24 +380,24 @@ async function assertRateLimit(key, maxRequests, windowSeconds) {
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.checkUsernameAvailability = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    const username = request.data?.username;
+    const raw = request.data?.username;
 
-    // Validación estricta de formato — rechaza queries arbitrarias
-    if (!username || typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
+    // Normalizar a minúsculas — los nombres se almacenan en lowercase
+    // Esto hace la verificación case-insensitive: "Bryan" == "bryan"
+    const username = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+
+    // Validación estricta de formato
+    if (!username || !USERNAME_REGEX.test(username)) {
         throw new HttpsError(
             'invalid-argument',
-            'Nombre de usuario inválido. Solo letras, números, _ y - (3-30 caracteres).'
+            'Nombre de usuario inválido. Solo letras, números, _ y - (3-30 carácteres).'
         );
     }
 
     // Rate limit: máx. 20 consultas del mismo nombre por minuto
-    // Previene escaneo masivo de nombres disponibles
     await assertRateLimit(`checkUsername:${username}`, 20, 60);
 
     try {
-        // Consultar la colección 'usernames' por ID de documento:
-        // • O(1) en lugar de O(n) — no necesita índice ni scan
-        // • Refleja el estado real después de una reserva atómica
         const snap = await db.collection('usernames').doc(username).get();
         return { available: !snap.exists };
     } catch (e) {
@@ -406,6 +405,42 @@ exports.checkUsernameAvailability = onCall({ region: 'us-central1', cors: ['http
         throw new HttpsError('internal', 'Error interno al verificar nombre.');
     }
 });
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  checkEmailAvailability
+//  Callable: verifica si un email ya está registrado en Firebase Auth.
+//  Devuelve solo { available: boolean } — nunca expone datos del usuario.
+//  No requiere autenticación (se usa durante el registro).
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+exports.checkEmailAvailability = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
+    const email = typeof request.data?.email === 'string'
+        ? request.data.email.trim().toLowerCase()
+        : '';
+
+    if (!email || !EMAIL_REGEX.test(email)) {
+        throw new HttpsError('invalid-argument', 'Correo electrónico inválido.');
+    }
+
+    // Rate limit: máx. 10 consultas del mismo correo por minuto
+    await assertRateLimit(`checkEmail:${email}`, 10, 60);
+
+    try {
+        await admin.auth().getUserByEmail(email);
+        // Si no lanza error, el email ya está registrado
+        return { available: false };
+    } catch (e) {
+        if (e.code === 'auth/user-not-found') {
+            return { available: true };
+        }
+        // Cualquier otro error de Firebase Auth
+        console.error('Error verificando disponibilidad de email:', e);
+        throw new HttpsError('internal', 'Error interno al verificar el correo.');
+    }
+});
+
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  ⑥ claimUsername
@@ -430,7 +465,7 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para reclamar un nombre.');
     }
-    const uid      = request.auth.uid;
+    const uid = request.auth.uid;
     const username = request.data?.username?.trim().toLowerCase();
 
     if (!username || !USERNAME_REGEX.test(username)) {
@@ -459,8 +494,8 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn
         throw new HttpsError('not-found', 'Perfil de usuario no disponible. Intenta de nuevo en unos segundos.');
     }
 
-    const currentName    = userSnap.data()?.user?.name || null;
-    const desiredRef     = db.collection('usernames').doc(username);
+    const currentName = userSnap.data()?.user?.name || null;
+    const desiredRef = db.collection('usernames').doc(username);
     const oldUsernameRef = currentName ? db.collection('usernames').doc(currentName) : null;
 
     // Si ya tiene este nombre, no hay nada que hacer
@@ -540,7 +575,7 @@ exports.loginWithUsername = onCall({ region: 'us-central1', cors: ['https://netl
             throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
         }
 
-        const uid      = usernameSnap.data().uid;
+        const uid = usernameSnap.data().uid;
         const userSnap = await db.collection('users').doc(uid).get();
 
         if (!userSnap.exists) {
@@ -570,9 +605,9 @@ exports.loginWithUsername = onCall({ region: 'us-central1', cors: ['https://netl
         const authRes = await fetch(
             `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
             {
-                method:  'POST',
+                method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body:    JSON.stringify({ email, password, returnSecureToken: false }),
+                body: JSON.stringify({ email, password, returnSecureToken: false }),
             }
         );
 
@@ -613,7 +648,7 @@ exports.redeemPromoCode = onCall({ region: 'us-central1', cors: ['https://netlea
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para canjear un código.');
     }
 
-    const uid  = request.auth.uid;
+    const uid = request.auth.uid;
     const code = (request.data?.code || '').trim().toUpperCase();
 
     if (!code) {
@@ -628,7 +663,7 @@ exports.redeemPromoCode = onCall({ region: 'us-central1', cors: ['https://netlea
     }
 
     const userRef = db.collection('users').doc(uid);
-    const snap    = await userRef.get();
+    const snap = await userRef.get();
 
     if (!snap.exists) {
         throw new HttpsError('not-found', 'Usuario no encontrado.');
@@ -639,7 +674,7 @@ exports.redeemPromoCode = onCall({ region: 'us-central1', cors: ['https://netlea
     }
 
     await userRef.update({
-        'user.plan':     'pro',
+        'user.plan': 'pro',
         'user.proSince': Date.now()
     });
 
@@ -657,16 +692,16 @@ exports.cancelSubscription = onCall({ region: 'us-central1', cors: ['https://net
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para cancelar tu suscripción.');
     }
 
-    const uid     = request.auth.uid;
+    const uid = request.auth.uid;
     const userRef = db.collection('users').doc(uid);
-    const snap    = await userRef.get();
+    const snap = await userRef.get();
 
     if (!snap.exists) {
         throw new HttpsError('not-found', 'Usuario no encontrado.');
     }
 
-    const userData             = snap.data().user || {};
-    const paymentProvider      = userData.paymentProvider;
+    const userData = snap.data().user || {};
+    const paymentProvider = userData.paymentProvider;
     const paypalSubscriptionId = userData.paypalSubscriptionId;
 
     // Si es PayPal, cancelar la suscripción recurrente antes de limpiar Firestore
@@ -680,12 +715,12 @@ exports.cancelSubscription = onCall({ region: 'us-central1', cors: ['https://net
     }
 
     await userRef.update({
-        'user.plan':                 'free',
-        'user.cancelledAt':          Date.now(),
-        'user.proSince':             null,
-        'user.proExpiresAt':         null,
-        'user.productId':            null,
-        'user.paymentProvider':      null,
+        'user.plan': 'free',
+        'user.cancelledAt': Date.now(),
+        'user.proSince': null,
+        'user.proExpiresAt': null,
+        'user.productId': null,
+        'user.paymentProvider': null,
         'user.paypalSubscriptionId': null,
     });
 
@@ -702,7 +737,7 @@ async function cancelPayPalSubscription(subscriptionId) {
         method: 'POST',
         headers: {
             'Authorization': `Basic ${credentials}`,
-            'Content-Type':  'application/x-www-form-urlencoded',
+            'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: 'grant_type=client_credentials',
     });
@@ -714,7 +749,7 @@ async function cancelPayPalSubscription(subscriptionId) {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${access_token}`,
-                'Content-Type':  'application/json',
+                'Content-Type': 'application/json',
             },
             body: JSON.stringify({ reason: 'Cancelled by user request' }),
         }
@@ -732,8 +767,8 @@ async function cancelPayPalSubscription(subscriptionId) {
 
 const payments = require('./payments');
 exports.createCheckoutSession = payments.createCheckoutSession;
-exports.stripeWebhook         = payments.stripeWebhook;
-exports.paypalWebhook         = payments.paypalWebhook;
+exports.stripeWebhook = payments.stripeWebhook;
+exports.paypalWebhook = payments.paypalWebhook;
 // loginWithUsername ya está definido y exportado arriba en este mismo archivo.
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -890,7 +925,7 @@ exports.sendPasswordResetEmail = onCall({ region: 'us-central1', cors: ['https:/
     try {
         await transporter.sendMail({
             from: `"NetLearn" <${process.env.GMAIL_USER}>`,
-            to:   email,
+            to: email,
             subject: 'Restablece tu contraseña de NetLearn',
             html: buildPasswordResetHtml(resetLink),
             text: `Hola,\n\nRecibimos una solicitud para restablecer la contraseña de tu cuenta en NetLearn.\n\nUsa el siguiente enlace (válido por 1 hora):\n${resetLink}\n\nSi no solicitaste este cambio, ignora este correo.\n\nEl equipo de NetLearn`,
@@ -971,7 +1006,7 @@ function buildExpirationHtml(name, expiresAt) {
 
 function buildExpiryWarningHtml(name, expiresAt) {
     const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
-    const daysLeft   = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
+    const daysLeft = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
     return `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -1030,30 +1065,30 @@ function buildExpiryWarningHtml(name, expiresAt) {
 exports.checkExpiredSubscriptions = onSchedule(
     { schedule: 'every 24 hours', region: 'us-central1', timeZone: 'UTC' },
     async () => {
-        const now            = Date.now();
-        const in7Days        = now + 7 * 24 * 60 * 60 * 1000;
-        const transporter    = getMailTransporter();
-        const usersRef       = db.collection('users');
+        const now = Date.now();
+        const in7Days = now + 7 * 24 * 60 * 60 * 1000;
+        const transporter = getMailTransporter();
+        const usersRef = db.collection('users');
 
         // ── 1. Usuarios expirados ────────────────────────────────────────────
         const expiredSnap = await usersRef
-            .where('user.plan',        '==', 'pro')
+            .where('user.plan', '==', 'pro')
             .where('user.proExpiresAt', '<=', now)
             .get();
 
         let downgradeCount = 0;
         for (const doc of expiredSnap.docs) {
-            const data  = doc.data();
+            const data = doc.data();
             const email = data.user?.email;
-            const name  = data.user?.name || 'usuario';
-            const exAt  = data.user?.proExpiresAt;
+            const name = data.user?.name || 'usuario';
+            const exAt = data.user?.proExpiresAt;
 
             // Bajar a plan Free
             await doc.ref.update({
-                'user.plan':            'free',
-                'user.proSince':        null,
-                'user.proExpiresAt':    null,
-                'user.productId':       null,
+                'user.plan': 'free',
+                'user.proSince': null,
+                'user.proExpiresAt': null,
+                'user.productId': null,
                 'user.paymentProvider': null,
             });
             downgradeCount++;
@@ -1062,11 +1097,11 @@ exports.checkExpiredSubscriptions = onSchedule(
             if (email) {
                 try {
                     await transporter.sendMail({
-                        from:    `"NetLearn" <${process.env.GMAIL_USER}>`,
-                        to:      email,
+                        from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+                        to: email,
                         subject: 'Tu suscripción Pro de NetLearn ha expirado',
-                        html:    buildExpirationHtml(name, exAt || now),
-                        text:    `Hola ${name},\n\nTu plan Pro expiró el ${new Date(exAt || now).toLocaleDateString('es-DO')}. Puedes renovar en netlearn.net`,
+                        html: buildExpirationHtml(name, exAt || now),
+                        text: `Hola ${name},\n\nTu plan Pro expiró el ${new Date(exAt || now).toLocaleDateString('es-DO')}. Puedes renovar en netlearn.net`,
                     });
                     console.log(`📧 Email de expiración enviado a: ${email}`);
                 } catch (e) {
@@ -1077,26 +1112,26 @@ exports.checkExpiredSubscriptions = onSchedule(
 
         // ── 2. Usuarios que expiran en los próximos 7 días ───────────────────
         const soonSnap = await usersRef
-            .where('user.plan',        '==', 'pro')
-            .where('user.proExpiresAt', '>',  now)
+            .where('user.plan', '==', 'pro')
+            .where('user.proExpiresAt', '>', now)
             .where('user.proExpiresAt', '<=', in7Days)
             .get();
 
         let warningCount = 0;
         for (const doc of soonSnap.docs) {
-            const data  = doc.data();
+            const data = doc.data();
             const email = data.user?.email;
-            const name  = data.user?.name || 'usuario';
-            const exAt  = data.user?.proExpiresAt;
+            const name = data.user?.name || 'usuario';
+            const exAt = data.user?.proExpiresAt;
 
             if (email) {
                 try {
                     await transporter.sendMail({
-                        from:    `"NetLearn" <${process.env.GMAIL_USER}>`,
-                        to:      email,
+                        from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+                        to: email,
                         subject: `Tu suscripción Pro de NetLearn expira pronto`,
-                        html:    buildExpiryWarningHtml(name, exAt),
-                        text:    `Hola ${name},\n\nTu plan Pro expirará el ${new Date(exAt).toLocaleDateString('es-DO')}. Renueva en netlearn.net`,
+                        html: buildExpiryWarningHtml(name, exAt),
+                        text: `Hola ${name},\n\nTu plan Pro expirará el ${new Date(exAt).toLocaleDateString('es-DO')}. Renueva en netlearn.net`,
                     });
                     console.log(`📧 Aviso de expiración enviado a: ${email}`);
                     warningCount++;
@@ -1107,5 +1142,175 @@ exports.checkExpiredSubscriptions = onSchedule(
         }
 
         console.log(`✅ checkExpiredSubscriptions: ${downgradeCount} bajados a Free, ${warningCount} avisos enviados.`);
+    }
+);
+
+// =============================================================================
+//  ⑮ sendVerificationEmail
+//  Callable: genera el link de verificación de correo con Admin SDK
+//  y envía un email HTML de marca NetLearn desde Gmail SMTP.
+//
+//  Variables de entorno requeridas en functions/.env:
+//    GMAIL_USER=netlearnapp@gmail.com
+//    GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx
+// =============================================================================
+
+function buildVerificationHtml(verifyLink) {
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verifica tu correo – NetLearn</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 0;">
+    <tr><td align="center">
+      <table width="560" cellpadding="0" cellspacing="0"
+             style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.10);">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);padding:36px 40px;text-align:center;">
+            <div style="color:#ffffff;font-size:28px;font-weight:800;letter-spacing:-0.5px;">NetLearn</div>
+            <div style="color:rgba(255,255,255,0.80);font-size:13px;margin-top:4px;letter-spacing:1px;text-transform:uppercase;">
+              Conecta con el Conocimiento
+            </div>
+          </td>
+        </tr>
+
+        <!-- Icon -->
+        <tr>
+          <td style="padding:36px 40px 0;text-align:center;">
+            <div style="display:inline-block;background:#e8f5fd;border-radius:50%;width:72px;height:72px;line-height:72px;font-size:36px;">
+              📧
+            </div>
+          </td>
+        </tr>
+
+        <!-- Body -->
+        <tr>
+          <td style="padding:24px 40px 8px;text-align:center;">
+            <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1B3B5F;">
+              Verifica tu correo electrónico
+            </h1>
+            <p style="margin:0 0 8px;font-size:15px;color:#475569;line-height:1.6;">
+              Gracias por registrarte en <strong>NetLearn</strong>. Solo falta un paso para activar tu cuenta.
+            </p>
+            <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
+              Haz clic en el botón de abajo para verificar tu correo. El enlace expira en <strong>24 horas</strong>.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Button -->
+        <tr>
+          <td style="padding:0 40px 32px;text-align:center;">
+            <a href="${verifyLink}"
+               style="display:inline-block;background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);
+                      color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;
+                      padding:16px 36px;border-radius:12px;
+                      box-shadow:0 4px 15px rgba(4,159,217,0.35);">
+              ✅ Verificar mi correo
+            </a>
+          </td>
+        </tr>
+
+        <!-- Note -->
+        <tr>
+          <td style="padding:0 40px 24px;text-align:center;">
+            <p style="font-size:13px;color:#94a3b8;margin:0;">
+              Si no creaste una cuenta en NetLearn, puedes ignorar este correo con seguridad.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td style="background:#f8fafc;padding:20px 40px;text-align:center;border-top:1px solid #e2e8f0;">
+            <p style="margin:0;font-size:12px;color:#94a3b8;">
+              © 2026 NetLearn ·
+              <a href="mailto:netlearnapp@gmail.com" style="color:#049FD9;text-decoration:none;">
+                netlearnapp@gmail.com
+              </a>
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+exports.sendVerificationEmail = onCall(
+    {
+        region: 'us-central1',
+        cors: [
+            'https://netlearn.net',
+            'https://netlearn-net-f0a15.web.app',
+            'http://localhost:5500',
+            'http://127.0.0.1:5500'
+        ]
+    },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Debes iniciar sesión para verificar tu correo.');
+        }
+
+        const uid = request.auth.uid;
+
+        // Rate limit: máx. 3 solicitudes por UID cada 10 minutos
+        await assertRateLimit(`verifyEmail:${uid}`, 3, 600);
+
+        // Obtener datos del usuario desde Firebase Auth
+        let userRecord;
+        try {
+            userRecord = await admin.auth().getUser(uid);
+        } catch (e) {
+            throw new HttpsError('not-found', 'Usuario no encontrado.');
+        }
+
+        const email = userRecord.email;
+        if (!email) {
+            throw new HttpsError('invalid-argument', 'El usuario no tiene correo electrónico registrado.');
+        }
+
+        // Si ya está verificado no es necesario reenviar
+        if (userRecord.emailVerified) {
+            return { success: true, alreadyVerified: true };
+        }
+
+        // Generar el link oficial de verificación con Admin SDK
+        // (Firebase valida el token automáticamente cuando el usuario lo abre)
+        let verifyLink;
+        try {
+            verifyLink = await admin.auth().generateEmailVerificationLink(email, {
+                url: 'https://netlearn.net'  // Redirige aquí tras verificar
+            });
+        } catch (e) {
+            console.error('Error generando link de verificación:', e);
+            throw new HttpsError('internal', 'No se pudo generar el enlace de verificación.');
+        }
+
+        // Enviar desde Gmail SMTP
+        const transporter = getMailTransporter();
+        try {
+            await transporter.sendMail({
+                from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+                to: email,
+                subject: 'Verifica tu correo en NetLearn ✅',
+                html: buildVerificationHtml(verifyLink),
+                text: `Verifica tu cuenta en NetLearn:\n\n${verifyLink}\n\nEl enlace expira en 24 horas.`,
+            });
+
+            console.log(`📧 Correo de verificación enviado a: ${email}`);
+            return { success: true, alreadyVerified: false };
+
+        } catch (mailErr) {
+            console.error('Error enviando correo de verificación:', mailErr);
+            throw new HttpsError('internal', 'No se pudo enviar el correo de verificación.');
+        }
     }
 );
