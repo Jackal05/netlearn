@@ -63,6 +63,18 @@ class FirebaseDB {
 
         // Escucha cambios de autenticación
         auth.onAuthStateChanged(user => this._handleAuthChange(user));
+
+        // Garantizar que cualquier guardado pendiente baje a IndexedDB/Firestore
+        // de forma síncrona si el usuario cierra la pestaña antes de 800ms
+        window.addEventListener('beforeunload', () => {
+            if (this._saveTimer) {
+                clearTimeout(this._saveTimer);
+                const ref = this._userRef();
+                if (ref) {
+                    ref.set(this.data, { merge: true });
+                }
+            }
+        });
     }
 
     // ───────────── Init helpers ─────────────
@@ -152,6 +164,15 @@ class FirebaseDB {
     _scheduleSave() {
         if (this._saveTimer) clearTimeout(this._saveTimer);
         this._saveTimer = setTimeout(() => this._flushToFirestore(), 800);
+    }
+
+    /**
+     * Fuerza el guardado inmediato en Firestore sin esperar el debounce
+     * y sin cancelar el temporizador anterior.
+     */
+    async forceSave() {
+        if (this._saveTimer) clearTimeout(this._saveTimer);
+        await this._flushToFirestore();
     }
 
     async _flushToFirestore() {

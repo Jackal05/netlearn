@@ -424,7 +424,13 @@ function completeLesson() {
     const NODES_PER_LESSON = 50;
     DB.addNodes(NODES_PER_LESSON);
     DB.completeLesson(currentActiveLesson.id);
-    DB.updateStreak();
+
+    // Forzar el guardado inmediato en DB para evitar pérdida si recargan rápido
+    DB.forceSave().then(() => {
+        // Ejecutar updateStreak después para evitar sobrescribir datos
+        // si la Cloud Function syncStreak actuara al mismo tiempo
+        DB.updateStreak();
+    });
 
     // Actualizar UI de la pantalla de completación
     const pointsDisplay = document.getElementById('lesson-points');
