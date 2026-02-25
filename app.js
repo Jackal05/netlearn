@@ -84,6 +84,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Delegación de eventos para formularios (funciona con elementos ocultos)
+    // Manejo del Back-Forward Cache (bfcache) para Safari/iOS
+    // Si la página se recupera de la caché hacia atrás (ej. al cancelar pago), forzamos
+    // la recarga para re-evaluar BFCache timeouts (streak/vidas)
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            // Un pequeño retraso asegura que el UI state se resetee bien.
+            setTimeout(() => {
+                window.location.reload();
+            }, 10);
+        }
+    });
+
     document.addEventListener('submit', (e) => {
         const form = e.target;
         if (form.id === 'login-form') {
@@ -97,45 +109,47 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }, true); // capture phase
 
-    // Reanudar lección si la página fue recargada en medio de una
+    // Manejar recuperación de lección abandonada (solo si tiene menos de 2 horas de vida)
     const savedState = sessionStorage.getItem('activeLessonState');
-    if (savedState) {
+    const sessionStartTime = sessionStorage.getItem('lessonSessionStart');
+    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    if (savedState && sessionStartTime && (now - parseInt(sessionStartTime)) < TWO_HOURS_MS) {
         try {
             const state = JSON.parse(savedState);
             DB.onReady((isLoggedIn) => {
                 if (isLoggedIn) {
                     const lessonToResume = lessons.find(l => l.id === state.lessonId) ?? null;
                     if (lessonToResume) {
-                        currentActiveLesson = structuredClone(lessonToResume);
-                        currentExerciseIndex = state.index;
-                        currentLessonPoints = state.points;
-                        lessonStartTime = Date.now();
-                        initialExerciseCount = lessonToResume.exercises.filter(ex => ex.type !== 'theory').length;
-                        currentActiveLesson.originalTotal = lessonToResume.exercises.length;
-                        correctFirstTryCount = 0;
-
-                        document.getElementById('app-dashboard').style.display = 'block';
-                        document.getElementById('lesson-list-view').style.display = 'none';
-                        document.getElementById('lesson-view').style.display = 'block';
-
-                        const dashboardHeader = document.getElementById('dashboard-header');
-                        if (dashboardHeader) dashboardHeader.style.display = 'none';
-
-                        const titleNav = document.getElementById('lesson-title-nav');
-                        if (titleNav) titleNav.textContent = lessonToResume.title;
-
-                        document.getElementById('completion-screen').classList.remove('show');
-                        document.getElementById('exercise-content').style.display = 'block';
-
-                        renderExercise();
-                        updateProgress();
-                        updateExerciseCounter();
+                        Swal.fire({
+                            title: 'Lección en pausa',
+                            text: 'Tienes una lección iniciada anteriormente. ¿Deseas continuar desde donde te quedaste?',
+                            icon: 'info',
+                            showCancelButton: true,
+                            confirmButtonText: 'Continuar lección',
+                            cancelButtonText: 'Empezar de nuevo',
+                            confirmButtonColor: '#00C8FF',
+                            cancelButtonColor: '#64748b'
+                        }).then((r) => {
+                            if (r.isConfirmed) {
+                                currentLessonPoints = state.points || 0;
+                                startLesson(lessonToResume, state.index);
+                            } else {
+                                sessionStorage.removeItem('activeLessonState');
+                                sessionStorage.removeItem('lessonSessionStart');
+                            }
+                        });
                     }
                 }
             });
         } catch (e) {
             console.error("Error resuming lesson", e);
             sessionStorage.removeItem('activeLessonState');
+            sessionStorage.removeItem('lessonSessionStart');
         }
+    } else if (savedState) {
+        sessionStorage.removeItem('activeLessonState');
+        sessionStorage.removeItem('lessonSessionStart');
     }
 });

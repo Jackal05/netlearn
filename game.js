@@ -398,6 +398,8 @@ function nextExercise() {
             index: currentExerciseIndex,
             points: currentLessonPoints
         }));
+        sessionStorage.setItem('lessonSessionStart', Date.now().toString());
+
         renderExercise();
         updateProgress();
         updateExerciseCounter();
@@ -466,11 +468,25 @@ window.addEventListener('pageshow', (event) => {
 
 // ─── Keyboard Shortcuts ───────────────────────────────────────────────────────
 
-document.addEventListener('keydown', (e) => {
-    const lessonView = document.getElementById('lesson-view');
-    if (!lessonView || lessonView.style.display === 'none') return;
+let isLessonKeydownBound = false;
 
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
+function bindLessonKeyboardShortcuts() {
+    if (isLessonKeydownBound) return;
+
+    document.addEventListener('keydown', handleLessonKeydown);
+    isLessonKeydownBound = true;
+}
+
+function handleLessonKeydown(e) {
+    const lessonView = document.getElementById('lesson-view');
+    // Si la vista de lección no está activa, o si hay un modal de SweetAlert2 abierto
+    if (!lessonView || lessonView.style.display === 'none' || document.body.classList.contains('swal2-shown')) return;
+
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        // Ignorar si el foco está en un input
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+        e.preventDefault();
+    }
 
     if (e.key === 'Escape') exitLesson();
 
@@ -478,10 +494,14 @@ document.addEventListener('keydown', (e) => {
         const checkBtn = document.getElementById('check-button');
         if (checkBtn && !checkBtn.disabled && checkBtn.style.display !== 'none') checkBtn.click();
     }
-});
+}
 
-// Exit button listener
+// ─── Event listeners persistentes ─────────────────────────────────────────────
+
 document.addEventListener('DOMContentLoaded', () => {
+    bindLessonKeyboardShortcuts();
+
+    // Exit button listener
     const exitBtn = document.querySelector('.exit-button');
     if (exitBtn) {
         exitBtn.addEventListener('click', (e) => { e.preventDefault(); exitLesson(); });

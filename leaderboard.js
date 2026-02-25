@@ -94,12 +94,23 @@ function renderLeaderboardModal(users) {
             ? `<span class="lb-pro-badge" title="Usuario Pro"><i class="fas fa-crown"></i></span>`
             : '';
 
+        // Sanitizar el nombre de usuario contra XSS moderno antes de inyectarlo al DOM
+        let safeName;
+        if (typeof DOMPurify !== 'undefined') {
+            safeName = DOMPurify.sanitize(u.name);
+        } else if (typeof escapeHTML === 'function') {
+            safeName = escapeHTML(u.name);
+        } else {
+            // Fallback simple si no hay DOMPurify ni escapeHTML
+            safeName = u.name.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
         rowsHtml += `
             <div class="${rowClass}">
                 <div class="lb-rank">${rankIcon}</div>
                 <div class="lb-user">
                     <div class="lb-avatar"><i class="fas fa-user-circle"></i></div>
-                    <div class="lb-name">${escapeHTML(u.name)} ${proBadge}</div>
+                    <div class="lb-name">${safeName} ${proBadge}</div>
                 </div>
                 <div class="lb-points">${u.points.toLocaleString()} pts</div>
             </div>

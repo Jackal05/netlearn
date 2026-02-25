@@ -25,6 +25,7 @@
         script-src  'self' 'unsafe-inline'
                     https://cdn.jsdelivr.net
                     https://www.gstatic.com
+                    https://cdnjs.cloudflare.com
                     https://apis.google.com;
         style-src   'self' 'unsafe-inline'
                     https://fonts.googleapis.com
@@ -71,9 +72,8 @@
     <link rel="stylesheet" href="login.css">
 
     <!-- SweetAlert2 — versión fijada + SRI -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"
-        integrity="sha384-YB/DdIkloKoRpclWB8bNcYXWakt57USgtQPDzvnIDHYU0lasD5eWlXVo1S4ODukY"
-        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js" defer></script>
 </head>
 
 <body>
