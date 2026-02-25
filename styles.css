@@ -50,7 +50,8 @@ body {
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     transition: background 0.5s ease;
-    margin: 0; /* Asegurar que no haya márgenes que causen scroll innecesario */
+    margin: 0;
+    /* Asegurar que no haya márgenes que causen scroll innecesario */
 }
 
 .container {
@@ -112,6 +113,7 @@ body {
     transform: translateY(-2px) !important;
     box-shadow: 0 6px 12px rgba(4, 159, 217, 0.4) !important;
 }
+
 .theme-toggle-animated {
     --size: 44px;
     --icon-fill: #FFD700;
@@ -2215,18 +2217,18 @@ h2 {
         padding: 24px 16px;
     }
 
-    #profile-view > div:first-of-type {
+    #profile-view>div:first-of-type {
         font-size: 64px !important;
     }
 
-    #profile-view > div:first-of-type button {
+    #profile-view>div:first-of-type button {
         width: 28px !important;
         height: 28px !important;
         bottom: 2px !important;
         right: -2px !important;
     }
 
-    #profile-view > div:first-of-type button i {
+    #profile-view>div:first-of-type button i {
         font-size: 12px !important;
     }
 
@@ -3308,7 +3310,8 @@ h2 {
 .lesson-card.premium-locked::before {
     content: '';
     position: absolute;
-    top: 0; left: -100%;
+    top: 0;
+    left: -100%;
     width: 60%;
     height: 100%;
     background: linear-gradient(to right, transparent 0%, rgba(245, 158, 11, 0.1) 50%, transparent 100%);
@@ -3317,9 +3320,17 @@ h2 {
 }
 
 @keyframes shimmer-gold {
-    0%   { left: -100%; }
-    30%  { left: 200%; }
-    100% { left: 200%; }
+    0% {
+        left: -100%;
+    }
+
+    30% {
+        left: 200%;
+    }
+
+    100% {
+        left: 200%;
+    }
 }
 
 .lesson-card.premium-locked:hover {
@@ -3363,6 +3374,49 @@ h2 {
     color: #fbbf24;
 }
 
+/* Badge "Desbloqueada por tu nivel" en lecciones placement-unlocked (BUG FIX) */
+.placement-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #0369a1;
+    background: rgba(3, 105, 161, 0.1);
+    border: 1px solid rgba(3, 105, 161, 0.25);
+    border-radius: 20px;
+    padding: 3px 10px;
+    letter-spacing: 0.3px;
+}
+
+.dark-mode .placement-badge {
+    color: #7dd3fc;
+    background: rgba(125, 211, 252, 0.1);
+    border-color: rgba(125, 211, 252, 0.2);
+}
+
+/* ── Dark Mode: modales manage-pro (colores hardcodeados) ── */
+.dark-mode .manage-pro-popup .swal2-html-container span,
+.dark-mode .manage-pro-popup .swal2-html-container p {
+    color: #94a3b8 !important;
+}
+
+.dark-mode .manage-pro-popup .swal2-html-container b,
+.dark-mode .manage-pro-popup .swal2-html-container strong {
+    color: #f1f5f9 !important;
+}
+
+.dark-mode .manage-pro-popup .swal2-html-container div[style*="background:#f1f5f9"],
+.dark-mode .manage-pro-popup .swal2-html-container div[style*="background: #f1f5f9"],
+.dark-mode .manage-pro-popup .swal2-html-container div[style*="background:#f8fafc"],
+.dark-mode .manage-pro-popup .swal2-html-container div[style*="background: #f8fafc"] {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+}
+
+
+
 /* Nodo premium en el roadmap */
 .lesson-node.premium-node {
     background: linear-gradient(135deg, #f59e0b, #d97706) !important;
@@ -3401,17 +3455,18 @@ h2 {
     font-size: 22px;
     line-height: 1;
     cursor: pointer;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
     display: flex;
     align-items: center;
     justify-content: center;
     transition: all 0.2s ease;
     z-index: 10;
 }
+
 .modal-close-btn:hover {
     color: #0f172a;
     transform: scale(1.1);
-    box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }
 
 .premium-close-btn {
@@ -3422,7 +3477,7 @@ h2 {
     height: 40px !important;
     top: 12px !important;
     right: 12px !important;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.15) !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15) !important;
     z-index: 100 !important;
     transition: all 0.2s ease !important;
     display: flex !important;
@@ -3434,7 +3489,7 @@ h2 {
 .premium-close-btn:hover {
     color: #0f172a !important;
     transform: scale(1.1) !important;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.2) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2) !important;
 }
 
 .premium-modal-container {
@@ -3469,7 +3524,7 @@ h2 {
     left: -50%;
     width: 200%;
     height: 200%;
-    background: radial-gradient(circle, rgba(4,159,217,0.15) 0%, transparent 60%);
+    background: radial-gradient(circle, rgba(4, 159, 217, 0.15) 0%, transparent 60%);
     animation: rotateBg 25s linear infinite;
     pointer-events: none;
 }
@@ -3486,12 +3541,15 @@ h2 {
 .premium-crown-icon {
     font-size: 48px;
     color: #FFD700;
-    margin-bottom: -10px; /* Acercar la corona al texto */
-    margin-left: 15px; /* Alinear un poco con el texto */
+    margin-bottom: -10px;
+    /* Acercar la corona al texto */
+    margin-left: 15px;
+    /* Alinear un poco con el texto */
     filter: drop-shadow(0 0 20px rgba(255, 215, 0, 0.5));
     animation: floatCrown 3s ease-in-out infinite;
     position: relative;
-    z-index: 2; /* Asegurar que esté por encima */
+    z-index: 2;
+    /* Asegurar que esté por encima */
 }
 
 .premium-header-left h2 {
@@ -3507,13 +3565,15 @@ h2 {
 .text-gradient {
     background: linear-gradient(to right, #FFD700, #F59E0B);
     -webkit-background-clip: text;
+    background-clip: text;
     -webkit-text-fill-color: transparent;
     text-shadow: 0 2px 10px rgba(245, 158, 11, 0.2);
 }
 
 .premium-header-left p {
     font-size: 17px;
-    color: #e2e8f0; /* Color más claro para mejor legibilidad */
+    color: #e2e8f0;
+    /* Color más claro para mejor legibilidad */
     line-height: 1.6;
     margin: 0;
     font-weight: 500;
@@ -3525,7 +3585,8 @@ h2 {
     z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 16px; /* Reducido el gap porque ahora los items tienen padding */
+    gap: 16px;
+    /* Reducido el gap porque ahora los items tienen padding */
 }
 
 .benefit-item {
@@ -3548,16 +3609,20 @@ h2 {
 .benefit-icon {
     width: 52px;
     height: 52px;
-    background: rgba(255, 255, 255, 0.15); /* Fondo blanco semitransparente */
+    background: rgba(255, 255, 255, 0.15);
+    /* Fondo blanco semitransparente */
     border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 22px;
-    color: #ffffff; /* Icono blanco puro */
+    color: #ffffff;
+    /* Icono blanco puro */
     flex-shrink: 0;
-    border: 1px solid rgba(255, 255, 255, 0.3); /* Borde blanco sutil */
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2); /* Sombra oscura para dar profundidad */
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    /* Borde blanco sutil */
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    /* Sombra oscura para dar profundidad */
 }
 
 .benefit-text h4 {
@@ -3637,7 +3702,7 @@ h2 {
     box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.08);
 }
 
-.pricing-card input[type="radio"]:checked + .pricing-card-content {
+.pricing-card input[type="radio"]:checked+.pricing-card-content {
     border-color: #049FD9;
     background: #f0f9ff;
     box-shadow: 0 10px 25px rgba(4, 159, 217, 0.15);
@@ -3697,8 +3762,8 @@ h2 {
     font-weight: 600;
 }
 
-.pricing-card input[type="radio"]:checked + .pricing-card-content .plan-name,
-.pricing-card input[type="radio"]:checked + .pricing-card-content .plan-price {
+.pricing-card input[type="radio"]:checked+.pricing-card-content .plan-name,
+.pricing-card input[type="radio"]:checked+.pricing-card-content .plan-price {
     color: #0284c7;
 }
 
@@ -3737,7 +3802,7 @@ h2 {
     left: -50%;
     width: 200%;
     height: 200%;
-    background: linear-gradient(to right, rgba(255,255,255,0) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0) 100%);
+    background: linear-gradient(to right, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.3) 50%, rgba(255, 255, 255, 0) 100%);
     transform: rotate(30deg) translateX(-100%);
     animation: shimmerBtn 3s infinite;
 }
@@ -3782,13 +3847,13 @@ h2 {
     color: #f8fafc;
 }
 
-.dark-mode .pricing-card input[type="radio"]:checked + .pricing-card-content {
+.dark-mode .pricing-card input[type="radio"]:checked+.pricing-card-content {
     background: rgba(4, 159, 217, 0.1);
     border-color: #049FD9;
 }
 
-.dark-mode .pricing-card input[type="radio"]:checked + .pricing-card-content .plan-name,
-.dark-mode .pricing-card input[type="radio"]:checked + .pricing-card-content .plan-price {
+.dark-mode .pricing-card input[type="radio"]:checked+.pricing-card-content .plan-name,
+.dark-mode .pricing-card input[type="radio"]:checked+.pricing-card-content .plan-price {
     color: #38bdf8;
 }
 
@@ -3797,15 +3862,15 @@ h2 {
     .premium-modal-container {
         flex-direction: column;
     }
-    
+
     .premium-features-section {
         padding: 30px 20px;
     }
-    
+
     .premium-pricing-section {
         padding: 30px 20px;
     }
-    
+
     .premium-popup {
         width: 95vw !important;
         max-height: 90vh !important;
@@ -3833,7 +3898,7 @@ h2 {
     height: 40px !important;
     top: 12px !important;
     right: 12px !important;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.15) !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15) !important;
     z-index: 100 !important;
     transition: all 0.2s ease !important;
     display: flex !important;
@@ -3845,7 +3910,7 @@ h2 {
 .checkout-close-btn:hover {
     color: #0f172a !important;
     transform: scale(1.1) !important;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.2) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2) !important;
 }
 
 .checkout-modal {
@@ -3987,7 +4052,7 @@ h2 {
     background: #f8fafc;
 }
 
-.payment-method input[type="radio"]:checked + .method-content {
+.payment-method input[type="radio"]:checked+.method-content {
     border-color: #049FD9;
     background: #f0f9ff;
     box-shadow: 0 4px 12px rgba(4, 159, 217, 0.1);
@@ -4006,7 +4071,7 @@ h2 {
     text-align: center;
 }
 
-.payment-method input[type="radio"]:checked + .method-content .method-icon {
+.payment-method input[type="radio"]:checked+.method-content .method-icon {
     color: #049FD9;
 }
 
@@ -4016,7 +4081,7 @@ h2 {
     color: #334155;
 }
 
-.payment-method input[type="radio"]:checked + .method-content .method-info span {
+.payment-method input[type="radio"]:checked+.method-content .method-info span {
     color: #0f172a;
 }
 
@@ -4146,12 +4211,12 @@ h2 {
     border-color: #475569;
 }
 
-.dark-mode .payment-method input[type="radio"]:checked + .method-content {
+.dark-mode .payment-method input[type="radio"]:checked+.method-content {
     background: rgba(4, 159, 217, 0.1);
     border-color: #049FD9;
 }
 
-.dark-mode .payment-method input[type="radio"]:checked + .method-content .method-info span {
+.dark-mode .payment-method input[type="radio"]:checked+.method-content .method-info span {
     color: #38bdf8;
 }
 
@@ -4175,29 +4240,30 @@ h2 {
     .checkout-popup {
         width: 95vw !important;
     }
-    
+
     .checkout-header {
         padding: 24px 20px;
     }
-    
+
     .checkout-summary {
         padding: 20px;
     }
-    
+
     .checkout-methods {
         padding: 24px 20px 16px;
     }
-    
+
     .promo-container {
         padding: 0 20px 16px;
     }
-    
+
     .checkout-footer {
         padding: 16px 20px 24px;
     }
-    
+
     .method-brands {
-        display: none; /* Ocultar iconos de tarjetas en móvil para ahorrar espacio */
+        display: none;
+        /* Ocultar iconos de tarjetas en móvil para ahorrar espacio */
     }
 }
 

@@ -143,6 +143,26 @@ function updateProgress() {
     if (fill) fill.style.width = `${progress}%`;
 }
 
+// ─── Theory HTML Sanitizer ────────────────────────────────────────────────────
+
+/**
+ * Sanitizador de HTML para el contenido de teoria.
+ * Solo permite un subconjunto seguro de etiquetas — previene XSS
+ * en caso de que el contenido de Firestore sea comprometido.
+ * BUG FIX: el texto de teoria se inyectaba sin ninguna restriccion.
+ * @param {string} html
+ * @returns {string}
+ */
+function sanitizeTheoryHTML(html) {
+    if (!html) return '';
+    const ALLOWED_TAGS = /^<(\/?)(b|strong|em|i|code|pre|br|ul|ol|li|p|h4|span)(\s[^>]*)?>$/i;
+
+    // Reemplaza todas las etiquetas: conserva las permitidas, escapa el resto
+    return String(html).replace(/<[^>]+>/g, (tag) => {
+        return ALLOWED_TAGS.test(tag) ? tag : escapeHTML(tag);
+    });
+}
+
 // ─── Exercise Rendering ───────────────────────────────────────────────────────
 
 /**
@@ -159,10 +179,13 @@ function renderExercise() {
     let contentHTML = '';
 
     if (exercise.type === 'theory') {
+        // BUG FIX: sanitizar el HTML de teoria antes de inyectarlo
+        const theoryTitle = escapeHTML(exercise.content.title || '');
+        const theoryText = sanitizeTheoryHTML(exercise.content.text || exercise.content || '');
         contentHTML = `
             <div class="theory-card">
-                <h3>${exercise.content.title || ''}</h3>
-                <div class="theory-text">${exercise.content.text || exercise.content}</div>
+                <h3>${theoryTitle}</h3>
+                <div class="theory-text">${theoryText}</div>
             </div>
         `;
     } else if (exercise.type === 'multiple-choice' || exercise.type === 'multiple_choice') {

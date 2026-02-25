@@ -7,7 +7,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-// ─── User Interface ───────────────────────────────────────────────────────────
+// --- User Interface ---
 
 /**
  * Actualiza el nombre de usuario en el header y en el mensaje de bienvenida.
@@ -19,23 +19,23 @@ function updateUserInterface() {
     if (headerName) headerName.textContent = name;
 
     const welcomeMsg = document.getElementById('welcome-message');
-    if (welcomeMsg) welcomeMsg.textContent = `¡Hola, ${name}! 👋`;
+    if (welcomeMsg) welcomeMsg.textContent = `Hola, ${name}!`;
 
     const profileName = document.getElementById('profile-name');
     if (profileName) profileName.textContent = name;
 }
 
-// ─── Stats Display ────────────────────────────────────────────────────────────
+// --- Stats Display ---
 
-/** @deprecated DB gestiona el progreso automáticamente. */
+/** @deprecated DB gestiona el progreso automaticamente. */
 function loadProgress() { }
 
-/** @deprecated DB gestiona las vidas automáticamente. */
+/** @deprecated DB gestiona las vidas automaticamente. */
 function loadLives() { }
 
 /**
- * Actualiza todos los contadores del header (puntos, nodos, racha, energía, lecciones)
- * y muestra/oculta los botones de upgrade/gestión de plan.
+ * Actualiza todos los contadores del header (puntos, nodos, racha, energia, lecciones)
+ * y muestra/oculta los botones de upgrade/gestion de plan.
  */
 function updateStatsDisplay() {
     const stats = DB.getStats();
@@ -55,18 +55,16 @@ function updateStatsDisplay() {
     document.getElementById('streak').textContent = stats.streak;
 
     const livesDisplay = document.getElementById('energy-display');
-    if (livesDisplay) livesDisplay.textContent = DB.isPro() ? '∞' : stats.lives;
+    if (livesDisplay) livesDisplay.textContent = DB.isPro() ? '\u221e' : stats.lives;
 
     document.getElementById('completed-lessons').textContent = completed;
 
-    // Mostrar/ocultar botón de upgrade según plan
     const upgradeBtn = document.getElementById('upgrade-pro-btn');
     const profileManageBtn = document.getElementById('profile-manage-pro-btn');
 
     if (upgradeBtn) upgradeBtn.style.display = DB.isPro() ? 'none' : 'flex';
     if (profileManageBtn) profileManageBtn.style.display = DB.isPro() ? 'flex' : 'none';
 
-    // Estilo full-energy
     const energyContainer = document.querySelector('.stat-energy');
     if (energyContainer) {
         if (stats.lives >= MAX_LIVES) {
@@ -79,15 +77,15 @@ function updateStatsDisplay() {
     renderLessonEnergy(stats.lives);
 }
 
-// ─── Energy (Lives) Visual ────────────────────────────────────────────────────
+// --- Energy (Lives) Visual ---
 
-/** Renderiza las baterías individuales en la vista de lección. */
+/** Renderiza las baterias individuales en la vista de leccion. */
 function renderLessonEnergy(lives) {
     const container = document.getElementById('lesson-energy-container');
     if (!container) return;
 
     if (DB.isPro()) {
-        container.innerHTML = `<span style="font-size:22px; font-weight:900; color:#f59e0b; letter-spacing:-1px;" title="Vidas ilimitadas">∞</span>`;
+        container.innerHTML = '<span style="font-size:22px; font-weight:900; color:#f59e0b; letter-spacing:-1px;" title="Vidas ilimitadas">\u221e</span>';
         return;
     }
 
@@ -112,7 +110,7 @@ function renderLessonEnergy(lives) {
     }
 }
 
-/** Anima la desaparición de una batería cuando se pierde energía. */
+/** Anima la desaparicion de una bateria cuando se pierde energia. */
 function animateEnergyLoss(lostEnergyIndex) {
     const container = document.getElementById('lesson-energy-container');
     if (!container) return;
@@ -128,7 +126,7 @@ function animateEnergyLoss(lostEnergyIndex) {
     }
 }
 
-/** Anima la aparición de una batería cuando se regenera energía. */
+/** Anima la aparicion de una bateria cuando se regenera energia. */
 function animateEnergyGain(gainedEnergyIndex) {
     const container = document.getElementById('lesson-energy-container');
     if (!container) return;
@@ -141,7 +139,7 @@ function animateEnergyGain(gainedEnergyIndex) {
     }
 }
 
-// ─── Life Regeneration Timer ──────────────────────────────────────────────────
+// --- Life Regeneration Timer ---
 
 function checkLifeRegeneration() {
     if (DB.isPro()) return;
@@ -160,7 +158,7 @@ function checkLifeRegeneration() {
                 const seconds = Math.floor((timeLeft % 60000) / 1000);
                 timerElement.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
             } else {
-                timerElement.textContent = `0:00`;
+                timerElement.textContent = '0:00';
             }
         }
 
@@ -181,11 +179,14 @@ function checkLifeRegeneration() {
     }
 }
 
-// ─── Lesson List (Roadmap) ────────────────────────────────────────────────────
+// --- Lesson List (Roadmap) ---
 
 /**
  * Renderiza la lista de lecciones disponibles como roadmap vertical.
- * Agrupa por módulo y aplica colores temáticos + animaciones al scroll.
+ * Distingue 3 estados de cada leccion:
+ *   1. Completada por el usuario (marca de verificacion verde)
+ *   2. Desbloqueada por el placement test (icono de modulo, badge "Desbloqueada")
+ *   3. Bloqueada (candado)
  */
 function renderLessonList() {
     const container = document.getElementById('lesson-list');
@@ -195,16 +196,24 @@ function renderLessonList() {
 
     lessons.forEach((lesson, index) => {
         const isCompleted = DB.isLessonCompleted(lesson.id);
+        // BUG FIX: placement-unlocked vs actually-completed son distintos
+        const isPlacementUnlocked = DB.isLessonPlacementUnlocked ? DB.isLessonPlacementUnlocked(lesson.id) : false;
 
         const previousLesson = index > 0 ? lessons[index - 1] : null;
-        const isPreviousCompleted = previousLesson ? DB.isLessonCompleted(previousLesson.id) : true;
-        const isUnlocked = index === 0 || isPreviousCompleted;
+        const isPreviousCompleted = previousLesson
+            ? (DB.isLessonCompleted(previousLesson.id) ||
+                (DB.isLessonPlacementUnlocked ? DB.isLessonPlacementUnlocked(previousLesson.id) : false))
+            : true;
+
+        // Una leccion esta disponible si es la primera, la anterior esta completada/desbloqueada,
+        // o si fue desbloqueada directamente por el placement test.
+        const isUnlocked = index === 0 || isPreviousCompleted || isPlacementUnlocked;
 
         const moduleNumber = lesson.module.includes('1') ? 1 :
             lesson.module.includes('2') ? 2 :
                 lesson.module.includes('3') ? 3 : 4;
 
-        // Badge de módulo al cambiar de módulo
+        // Badge de modulo al cambiar de modulo
         if (lesson.module !== currentModule) {
             currentModule = lesson.module;
 
@@ -228,6 +237,7 @@ function renderLessonList() {
         node.className = `lesson-node module-${moduleNumber}`;
         if (!isUnlocked) node.classList.add('locked');
         if (isCompleted) node.classList.add('completed');
+        // BUG FIX: las lecciones placement-desbloqueadas NO tienen clase 'completed'
 
         const isPremiumLocked = lesson.requiresPro && !DB.isPro();
         if (isPremiumLocked) node.classList.add('premium-node');
@@ -247,12 +257,12 @@ function renderLessonList() {
             node.innerHTML = `<i class="fas ${moduleIcons[moduleNumber]}"></i>`;
         }
 
-        // Línea conectora
+        // Linea conectora: solo verde si el USUARIO completo la leccion (no placement)
         const connector = document.createElement('div');
         connector.className = 'lesson-connector';
         if (isCompleted) connector.classList.add('completed');
 
-        // Tarjeta de lección
+        // Tarjeta de leccion
         const card = document.createElement('div');
         card.className = `lesson-card module-${moduleNumber}`;
         if (!isUnlocked) card.classList.add('locked');
@@ -265,21 +275,30 @@ function renderLessonList() {
             card.onclick = () => showUpgradeModal();
         }
 
+        // Icono de estado en la tarjeta
+        let statusIcon;
+        if (isPremiumLocked) {
+            statusIcon = '<span class="pro-badge-card"><i class="fas fa-crown"></i> PRO</span>';
+        } else if (!isUnlocked) {
+            statusIcon = '<i class="fas fa-lock"></i>';
+        } else if (isCompleted) {
+            statusIcon = '<i class="fas fa-check-circle"></i>';
+        } else {
+            statusIcon = `<i class="fas ${moduleIcons[moduleNumber]}"></i>`;
+        }
+
+        // Badge de "desbloqueada por tu nivel" para lecciones placement-unlocked no completadas
+        const placementBadgeHTML = (isPlacementUnlocked && !isCompleted)
+            ? '<div class="placement-badge"><i class="fas fa-bolt"></i> Desbloqueada por tu nivel</div>'
+            : '';
+
         card.innerHTML = `
             <div class="lesson-header">
                 <div class="lesson-title">${lesson.title}</div>
-                <div class="lesson-status">
-                    ${isPremiumLocked
-                ? '<span class="pro-badge-card"><i class="fas fa-crown"></i> PRO</span>'
-                : !isUnlocked
-                    ? '<i class="fas fa-lock"></i>'
-                    : isCompleted
-                        ? '<i class="fas fa-check-circle"></i>'
-                        : `<i class="fas ${moduleIcons[moduleNumber]}"></i>`
-            }
-                </div>
+                <div class="lesson-status">${statusIcon}</div>
             </div>
             <div class="lesson-description">${lesson.description}</div>
+            ${placementBadgeHTML}
             ${isPremiumLocked ? '<div class="premium-overlay-text">Desbloquea con NetLearn Pro</div>' : ''}
         `;
 
@@ -305,7 +324,7 @@ function renderLessonList() {
     });
 }
 
-// ─── Theme ────────────────────────────────────────────────────────────────────
+// --- Theme ---
 
 function initTheme() {
     const themeToggle = document.getElementById('theme-toggle');

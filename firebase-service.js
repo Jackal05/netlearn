@@ -40,6 +40,7 @@ const DEFAULT_DATA = {
     },
     progress: {
         completedLessons: [],
+        placementUnlockedLessons: [], // Lecciones desbloqueadas por el placement test (no completadas por el usuario)
         unlockedModules: [0]
     },
     meta: {
@@ -54,9 +55,9 @@ const functions = firebase.functions();
 
 class FirebaseDB {
     constructor() {
-        this.data    = this._deepCopy(DEFAULT_DATA);
-        this._uid    = null;          // UID del usuario autenticado
-        this._ready  = false;         // true cuando los datos están cargados
+        this.data = this._deepCopy(DEFAULT_DATA);
+        this._uid = null;          // UID del usuario autenticado
+        this._ready = false;         // true cuando los datos están cargados
         this._onReadyCallbacks = [];
         this._saveTimer = null;       // Debounce timer para escrituras Firestore
 
@@ -86,7 +87,7 @@ class FirebaseDB {
             this._uid = user.uid;
             try {
                 await this._loadFromFirestore();
-                
+
                 // Update last login timestamp
                 this.data.user.lastLogin = Date.now();
 
@@ -103,7 +104,7 @@ class FirebaseDB {
             }
         } else {
             this._uid = null;
-            this.data  = this._deepCopy(DEFAULT_DATA);
+            this.data = this._deepCopy(DEFAULT_DATA);
         }
         this._markReady();
     }
@@ -143,7 +144,7 @@ class FirebaseDB {
             // onUserCreated no terminó o falló: registrar en consola.
             // El usuario verá datos por defecto hasta recargar la página.
             console.warn('Documento de usuario no disponible tras el registro. ' +
-                         'Puede recargar la página si el perfil no aparece.');
+                'Puede recargar la página si el perfil no aparece.');
         }
     }
 
@@ -172,13 +173,13 @@ class FirebaseDB {
 
     _mergeWithDefault(remote) {
         return {
-            user:     { ...DEFAULT_DATA.user,     ...remote.user },
-            stats:    { ...DEFAULT_DATA.stats,    ...remote.stats },
+            user: { ...DEFAULT_DATA.user, ...remote.user },
+            stats: { ...DEFAULT_DATA.stats, ...remote.stats },
             progress: {
                 completedLessons: remote.progress?.completedLessons ?? [],
-                unlockedModules:  remote.progress?.unlockedModules  ?? [0]
+                unlockedModules: remote.progress?.unlockedModules ?? [0]
             },
-            meta:     { ...DEFAULT_DATA.meta, ...(remote.meta || {}) }
+            meta: { ...DEFAULT_DATA.meta, ...(remote.meta || {}) }
         };
     }
 
@@ -223,7 +224,7 @@ class FirebaseDB {
             // solo uno tendrá éxito (transacción Firestore atómica).
             try {
                 const claimCF = functions.httpsCallable('claimUsername');
-                const result  = await claimCF({ username: name });
+                const result = await claimCF({ username: name });
                 if (!result.data?.success) {
                     // No debería llegar aquí (la CF lanza HttpsError si falla),
                     // pero lo manejamos como precaución
@@ -265,7 +266,7 @@ class FirebaseDB {
         if (!identifier.includes('@')) {
             try {
                 const loginCF = functions.httpsCallable('loginWithUsername');
-                const result  = await loginCF({ username: identifier, password });
+                const result = await loginCF({ username: identifier, password });
                 if (!result.data?.token) {
                     return { success: false, errorCode: 'USER_NOT_FOUND', field: 'identifier' };
                 }
@@ -317,7 +318,7 @@ class FirebaseDB {
     async logout() {
         await auth.signOut();
         this.data = this._deepCopy(DEFAULT_DATA);
-        this._uid  = null;
+        this._uid = null;
     }
 
     /**
@@ -331,7 +332,7 @@ class FirebaseDB {
         if (!currentUser) return { success: false, error: 'No hay sesión activa.' };
 
         try {
-            const nameChanged  = newName  !== this.data.user.name;
+            const nameChanged = newName !== this.data.user.name;
             const emailChanged = newEmail && newEmail !== currentUser.email;
 
             // ── Cambio de nombre: claimUsername es atómico y gestiona también
@@ -339,7 +340,7 @@ class FirebaseDB {
             if (nameChanged) {
                 try {
                     const claimCF = functions.httpsCallable('claimUsername');
-                    const result  = await claimCF({ username: newName });
+                    const result = await claimCF({ username: newName });
                     if (!result.data?.success) {
                         return { success: false, error: 'No se pudo reservar el nombre. Inténtalo de nuevo.' };
                     }
@@ -409,7 +410,7 @@ class FirebaseDB {
     }
 
     setUserName(name) {
-        this.data.user.name       = name;
+        this.data.user.name = name;
         this.data.user.joinedDate = this.data.user.joinedDate || Date.now();
         this._scheduleSave();
     }
@@ -452,18 +453,18 @@ class FirebaseDB {
     async updateStreak() {
         try {
             const syncStreakFn = functions.httpsCallable('syncStreak');
-            const result       = await syncStreakFn();
+            const result = await syncStreakFn();
             const { changed, streak, lastLogin } = result.data;
 
             if (changed) {
-                this.data.stats.streak        = streak;
+                this.data.stats.streak = streak;
                 this.data.stats.lastLoginDate = lastLogin;
                 // No hace falta _scheduleSave: el servidor ya actualizó Firestore
             }
         } catch (e) {
             console.warn('syncStreak CF no disponible, usando cálculo local —', e.message);
             // Fallback local (útil en desarrollo con emuladores apagados)
-            const today     = new Date().toISOString().split('T')[0];
+            const today = new Date().toISOString().split('T')[0];
             const lastLogin = this.data.stats.lastLoginDate;
             if (lastLogin !== today) {
                 const yesterday = new Date();
@@ -522,9 +523,9 @@ class FirebaseDB {
                 // Calcular cuántos intervalos de 30 min pasaron desde que inició el timer
                 const timePassed = now - (this.data.stats.nextLifeRegen - 30 * 60 * 1000);
                 const livesEarned = Math.floor(timePassed / (30 * 60 * 1000));
-                
+
                 this.data.stats.lives = Math.min(5, this.data.stats.lives + livesEarned);
-                
+
                 if (this.data.stats.lives < 5) {
                     const remainder = timePassed % (30 * 60 * 1000);
                     this.data.stats.nextLifeRegen = now + (30 * 60 * 1000) - remainder;
@@ -551,6 +552,28 @@ class FirebaseDB {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Desbloquea una lección via placement test, SIN marcarla como completada.
+     * Permite que el roadmap la muestre como disponible (sin ✅).
+     */
+    placementUnlockLesson(lessonId) {
+        if (!this.data.progress.placementUnlockedLessons) {
+            this.data.progress.placementUnlockedLessons = [];
+        }
+        if (!this.isLessonCompleted(lessonId) && !this.isLessonPlacementUnlocked(lessonId)) {
+            this.data.progress.placementUnlockedLessons.push(lessonId);
+            this._scheduleSave();
+            return true;
+        }
+        return false;
+    }
+
+    /** Retorna true si la lección fue desbloqueada por el placement test. */
+    isLessonPlacementUnlocked(lessonId) {
+        if (!this.data.progress.placementUnlockedLessons) return false;
+        return this.data.progress.placementUnlockedLessons.includes(lessonId);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -584,7 +607,7 @@ class FirebaseDB {
     async upgradeToPro(paymentToken) {
         try {
             const upgradeFn = functions.httpsCallable('validatePlanUpgrade');
-            const result    = await upgradeFn({ paymentToken });
+            const result = await upgradeFn({ paymentToken });
 
             if (result.data.success) {
                 this.data.user.plan = 'pro';   // Sincronizar memoria

@@ -281,8 +281,10 @@ function showPlacementResults() {
 function unlockModule(moduleNum) {
     lessons.forEach(l => {
         if (l.module.includes(`Módulo ${moduleNum}`)) {
+            // BUG FIX: usar placementUnlockLesson() en lugar de completeLesson()
+            // para NO marcar las lecciones como completadas (✅) — solo desbloquearlas.
             if (l.requiresPro && !DB.isPro()) return;
-            DB.completeLesson(l.id);
+            DB.placementUnlockLesson(l.id);
         }
     });
     DB.save();
