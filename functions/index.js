@@ -655,6 +655,10 @@ exports.redeemPromoCode = onCall({ region: 'us-central1', cors: ['https://netlea
         throw new HttpsError('invalid-argument', 'Debes ingresar un código promocional.');
     }
 
+    // Rate limiting: máx 5 intentos por usuario cada hora
+    // (previene brute-force aunque el código no sea visible en el cliente)
+    await assertRateLimit(`redeemPromo:${uid}`, 5, 3600);
+
     // El código válido viene de variable de entorno; si no se ha configurado
     // se usa el valor por defecto solo en emulador (production require .env)
     const validCode = (process.env.PROMO_CODE_PRO || 'NETLPRO').toUpperCase();
@@ -1314,3 +1318,45 @@ exports.sendVerificationEmail = onCall(
         }
     }
 );
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  ⑯ getLeaderboard
+//  Callable: obtiene el ranking global de los top 20 usuarios.
+// ═════════════════════════════════════════════════════════════════════════════
+
+exports.getLeaderboard = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
+    try {
+        const uid = request.auth ? request.auth.uid : null;
+
+        // Rate limiting genérico para evitar abuso (máximo 15 pets por minuto por IP/Usuario)
+        const rateKey = uid ? `leaderboard:${uid}` : `leaderboard:anon`;
+        await assertRateLimit(rateKey, 15, 60);
+
+        // Fetch top 20 users by points
+        const usersSnapshot = await db.collection('users')
+            .orderBy('stats.points', 'desc')
+            .limit(20)
+            .get();
+
+        const leaderboard = [];
+
+        usersSnapshot.forEach(doc => {
+            const data = doc.data();
+            const stats = data.stats || { points: 0 };
+            const user = data.user || {};
+
+            leaderboard.push({
+                uid: doc.id,
+                name: user.name || 'Usuario Anónimo',
+                points: stats.points,
+                isPro: user.plan === 'pro',
+                isCurrentUser: uid === doc.id
+            });
+        });
+
+        return { success: true, leaderboard };
+    } catch (e) {
+        console.error('Error obteniendo leaderboard:', e);
+        throw new HttpsError('internal', 'Error obteniendo la tabla de líderes.');
+    }
+});

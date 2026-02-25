@@ -366,6 +366,45 @@
                         <i class="fas fa-crown"></i>
                         <span>Pro</span>
                     </button>
+                    <!-- Leaderboard Button -->
+                    <div class="stat stat-leaderboard" role="button" aria-label="Ver Leaderboard global"
+                        onclick="showLeaderboard()" style="cursor: pointer; transition: transform 0.2s;"
+                        onmouseover="this.style.transform='translateY(-2px)'"
+                        onmouseout="this.style.transform='translateY(0)'">
+                        <div <div
+                            style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;">
+                            <svg viewBox="0 0 120 120" aria-hidden="true" width="40" height="40"
+                                style="filter: drop-shadow(0 6px 8px rgba(245, 158, 11, 0.35));">
+                                <defs>
+                                    <linearGradient id="header-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="#FEF08A"></stop>
+                                        <stop offset="40%" stop-color="#F59E0B"></stop>
+                                        <stop offset="100%" stop-color="#92400E"></stop>
+                                    </linearGradient>
+                                    <linearGradient id="header-base" x1="0%" y1="0%" x2="0%" y2="100%">
+                                        <stop offset="0%" stop-color="#D97706"></stop>
+                                        <stop offset="100%" stop-color="#78350F"></stop>
+                                    </linearGradient>
+                                </defs>
+                                <!-- Base inferior -->
+                                <path d="M35 105 L85 105 L90 115 L30 115 Z" fill="url(#header-base)"></path>
+                                <path d="M45 85 L75 85 L85 105 L35 105 Z" fill="#92400E"></path>
+                                <!-- Tallo -->
+                                <rect x="52" y="75" width="16" height="15" fill="#B45309"></rect>
+                                <!-- Copa -->
+                                <path d="M25 30 Q60 95 95 30 L85 15 L35 15 Z" fill="url(#header-gold)"></path>
+                                <ellipse cx="60" cy="15" rx="25" ry="6" fill="#FFFBEB" opacity="0.9"></ellipse>
+                                <!-- Asas -->
+                                <path d="M28 35 Q5 30 15 55 Q25 70 38 60" fill="none" stroke="url(#header-gold)"
+                                    stroke-width="8" stroke-linecap="round"></path>
+                                <path d="M92 35 Q115 30 105 55 Q95 70 82 60" fill="none" stroke="url(#header-gold)"
+                                    stroke-width="8" stroke-linecap="round"></path>
+                                <!-- Estrella brillante central -->
+                                <polygon points="60,35 63,45 73,47 65,53 67,63 60,58 53,63 55,53 47,47 57,45"
+                                    fill="#FFFFFF"></polygon>
+                            </svg>
+                        </div>
+                    </div>
                     <div class="stat stat-points" role="status" aria-label="Puntos totales">
                         <div class="duo-stat-icon-container stat-icon">
                             <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
@@ -380,6 +419,7 @@
                             <div class="stat-value" id="total-points" aria-live="polite">0</div>
                         </div>
                     </div>
+
                     <div class="stat stat-nodes" role="status" aria-label="Nodos disponibles">
                         <div class="duo-stat-icon-container stat-icon">
                             <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
@@ -647,6 +687,7 @@
     <script src="game.js"></script> <!-- lecciones y ejercicios -->
     <script src="store.js"></script> <!-- tienda y plan Pro -->
     <script src="profile.js"></script> <!-- perfil de usuario -->
+    <script src="leaderboard.js"></script>
 
     <!-- Entry point: inicialización y utilidades globales -->
     <script src="app.js"></script>

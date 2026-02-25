@@ -4528,3 +4528,168 @@ select,
 .swal2-backdrop-show {
     transition: none !important;
 }
+
+/* ============================================================
+   LEADERBOARD (Salón de la Fama)
+   ============================================================ */
+
+.swal-leaderboard {
+    border-radius: 24px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    max-width: 480px !important;
+}
+
+.lb-swal-html-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow-x: hidden !important;
+}
+
+.leaderboard-container {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    max-height: 80vh;
+    overflow-x: hidden;
+    width: 100%;
+}
+
+.lb-header {
+    background: linear-gradient(135deg, rgba(4, 159, 217, 0.1), rgba(30, 58, 138, 0.1));
+    padding: 30px 20px 20px;
+    text-align: center;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.dark-mode .lb-header {
+    background: linear-gradient(135deg, rgba(4, 159, 217, 0.05), rgba(30, 58, 138, 0.15));
+}
+
+.lb-icon-wrap {
+    margin: 0 auto 12px;
+}
+
+.lb-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--text-primary);
+    margin: 0 0 6px 0;
+}
+
+.lb-subtitle {
+    font-size: 14px;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+.lb-list {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 10px 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lb-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.lb-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.lb-list::-webkit-scrollbar-thumb {
+    background: var(--surface-border);
+    border-radius: 10px;
+}
+
+.leaderboard-row {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: var(--surface-bg);
+    border: 1px solid var(--surface-border);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.leaderboard-row:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px var(--card-shadow);
+}
+
+.row-top1 {
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), var(--surface-bg));
+    border-color: rgba(245, 158, 11, 0.4);
+}
+
+.row-top2 {
+    /* Plata más brillante y azulado para que no parezca deshabilitado */
+    background: linear-gradient(90deg, rgba(148, 163, 184, 0.2), var(--surface-bg));
+    border-color: rgba(148, 163, 184, 0.5);
+}
+
+.row-top3 {
+    /* Bronce más cálido y vibrante */
+    background: linear-gradient(90deg, rgba(217, 119, 6, 0.12), var(--surface-bg));
+    border-color: rgba(217, 119, 6, 0.4);
+}
+
+.row-current-user {
+    border: 2px solid var(--primary-color);
+    background: rgba(4, 159, 217, 0.05);
+}
+
+.lb-rank {
+    width: 40px;
+    text-align: center;
+    font-weight: 800;
+    color: var(--text-secondary);
+    font-size: 16px;
+}
+
+.rank-medal {
+    font-size: 22px;
+    line-height: 1;
+}
+
+.lb-user {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    overflow: hidden;
+}
+
+.lb-avatar {
+    font-size: 32px;
+    color: var(--text-muted);
+    opacity: 0.6;
+}
+
+.lb-name {
+    font-weight: 700;
+    color: var(--text-primary);
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.lb-pro-badge i {
+    color: #f59e0b;
+    font-size: 12px;
+}
+
+.lb-points {
+    font-weight: 800;
+    color: var(--primary-color);
+    font-size: 15px;
+    white-space: nowrap;
+    padding-left: 12px;
+}
