@@ -1,0 +1,479 @@
+/**
+ * game.js — NetLearn
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Sistema de lecciones y ejercicios: iniciar lección, renderizar ejercicios,
+ * comprobar respuestas, sistema de vidas y pantalla de completación.
+ * Depende de: firebase-service.js (DB), ui.js (updateStatsDisplay, animateEnergyLoss,
+ *             animateEnergyGain, renderLessonList), app.js (escapeHTML, showCustomAlert),
+ *             store.js (showUpgradeModal)
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const MAX_LIVES = 5;
+const LIFE_REGEN_TIME = 30 * 60 * 1000; // 30 minutos en ms
+
+// ─── Game State ───────────────────────────────────────────────────────────────
+
+let currentActiveLesson = null;
+let currentExerciseIndex = 0;
+let currentLessonPoints = 0;
+
+// Stats State
+let lessonStartTime = 0;
+let initialExerciseCount = 0;
+let correctFirstTryCount = 0;
+
+// ─── Lesson Start / Exit ──────────────────────────────────────────────────────
+
+/**
+ * Inicia una lección y muestra su primer ejercicio.
+ * @param {Object} lesson - Objeto de lección con sus ejercicios
+ */
+function startLesson(lesson) {
+    // Bloquear acceso a lecciones premium para usuarios free
+    if (lesson.requiresPro && !DB.isPro()) {
+        showUpgradeModal();
+        return;
+    }
+
+    if (!DB.isPro() && DB.getLives() <= 0) {
+        showCustomAlert('¡Sin vidas!', 'Espera a que se recarguen para seguir aprendiendo 💔', 'error');
+        return;
+    }
+
+    // Deep copy para evitar mutar el estado global
+    currentActiveLesson = structuredClone(lesson);
+    currentExerciseIndex = 0;
+    currentLessonPoints = 0;
+
+    // Stats init
+    lessonStartTime = Date.now();
+    initialExerciseCount = lesson.exercises.filter(ex => ex.type !== 'theory').length;
+    currentActiveLesson.originalTotal = lesson.exercises.length;
+    correctFirstTryCount = 0;
+
+    // Switching Views
+    document.getElementById('lesson-list-view').style.display = 'none';
+    document.getElementById('lesson-view').style.display = 'block';
+
+    const dashboardHeader = document.getElementById('dashboard-header');
+    if (dashboardHeader) dashboardHeader.style.display = 'none';
+
+    const titleNav = document.getElementById('lesson-title-nav');
+    if (titleNav) titleNav.textContent = lesson.title;
+
+    updateStatsDisplay();
+
+    document.getElementById('completion-screen').classList.remove('show');
+    document.getElementById('exercise-content').style.display = 'block';
+
+    sessionStorage.setItem('activeLessonState', JSON.stringify({
+        lessonId: currentActiveLesson.id,
+        index: currentExerciseIndex,
+        points: currentLessonPoints
+    }));
+
+    renderExercise();
+    updateProgress();
+    updateExerciseCounter();
+}
+
+/**
+ * Sale de la lección actual con confirmación del usuario.
+ */
+function exitLesson() {
+    if (typeof Swal === 'undefined') {
+        if (confirm("¿Salir de la lección? (Backup confirm)")) returnToLessons();
+        return;
+    }
+
+    Swal.fire({
+        title: '¿Salir de la lección?',
+        text: "Perderás el progreso de esta lección si sales ahora.",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Sí, salir',
+        cancelButtonText: 'Continuar aprendiendo',
+        background: '#fff',
+        borderRadius: '16px'
+    }).then((result) => {
+        if (result.isConfirmed) returnToLessons();
+    });
+}
+
+function returnToLessons() {
+    currentActiveLesson = null;
+    sessionStorage.removeItem('activeLessonState');
+    document.getElementById('lesson-view').style.display = 'none';
+    document.getElementById('lesson-list-view').style.display = 'block';
+
+    const dashboardHeader = document.getElementById('dashboard-header');
+    if (dashboardHeader) dashboardHeader.style.display = 'flex';
+
+    updateStatsDisplay();
+    renderLessonList();
+}
+
+// ─── Progress UI ──────────────────────────────────────────────────────────────
+
+function updateExerciseCounter() {
+    if (!currentActiveLesson) return;
+
+    const total = currentActiveLesson.originalTotal || currentActiveLesson.exercises.length;
+    const current = currentExerciseIndex + 1;
+    const counter = document.getElementById('exercise-counter');
+
+    if (counter) {
+        if (current > total) {
+            counter.innerHTML = '<span style="color: #ef4444;"><i class="fas fa-sync-alt"></i> Repaso</span>';
+        } else {
+            counter.textContent = `Ejercicio ${current} de ${total}`;
+        }
+    }
+}
+
+function updateProgress() {
+    if (!currentActiveLesson) return;
+    const progress = ((currentExerciseIndex) / currentActiveLesson.exercises.length) * 100;
+    const fill = document.getElementById('progress-fill');
+    if (fill) fill.style.width = `${progress}%`;
+}
+
+// ─── Exercise Rendering ───────────────────────────────────────────────────────
+
+/**
+ * Renderiza el ejercicio actual en pantalla.
+ * Maneja los tipos: theory, multiple-choice, input.
+ */
+function renderExercise() {
+    const contentDiv = document.getElementById('exercise-content');
+    if (contentDiv) contentDiv.style.display = 'block';
+
+    const exercise = currentActiveLesson.exercises[currentExerciseIndex];
+    if (!exercise) return;
+
+    let contentHTML = '';
+
+    if (exercise.type === 'theory') {
+        contentHTML = `
+            <div class="theory-card">
+                <h3>${exercise.content.title || ''}</h3>
+                <div class="theory-text">${exercise.content.text || exercise.content}</div>
+            </div>
+        `;
+    } else if (exercise.type === 'multiple-choice' || exercise.type === 'multiple_choice') {
+        contentHTML = `
+            <div class="question-container">
+                <h3 class="question-text">${escapeHTML(exercise.question)}</h3>
+                <div class="options-grid">
+                    ${exercise.options.map((opt, i) => `
+                        <button class="option-btn" onclick="selectOption(${i})" data-index="${i}">${escapeHTML(opt)}</button>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    } else if (exercise.type === 'input') {
+        contentHTML = `
+            <div class="question-container">
+                <h3 class="question-text">${escapeHTML(exercise.question)}</h3>
+                <input type="text" id="answer-input" class="exercise-input" placeholder="Tu respuesta..." autocomplete="off">
+            </div>
+        `;
+    }
+
+    // Banner de reintento
+    if (exercise.isRetry) {
+        contentHTML = `
+            <div class="retry-banner">
+                <i class="fas fa-history"></i> Repasando error anterior
+            </div>
+        ` + contentHTML;
+    }
+
+    contentDiv.innerHTML = `
+        ${contentHTML}
+        <div class="feedback" id="feedback-message" style="display:none;"></div>
+        <div class="lesson-footer">
+            <button class="action-btn primary" id="check-button" onclick="${exercise.type === 'theory' ? 'nextExercise()' : 'checkAnswer()'}" ${exercise.type === 'theory' ? '' : 'disabled'}>
+                ${exercise.type === 'theory' ? 'Continuar' : 'Comprobar'}
+            </button>
+        </div>
+    `;
+
+    // Focus y listeners del input
+    const input = document.getElementById('answer-input');
+    if (input) {
+        input.focus();
+        input.addEventListener('keypress', (e) => { if (e.key === 'Enter') checkAnswer(); });
+        input.addEventListener('input', (e) => {
+            const btn = document.getElementById('check-button');
+            if (btn) btn.disabled = e.target.value.trim().length === 0;
+        });
+    }
+}
+
+function selectOption(index) {
+    const btns = document.querySelectorAll('.option-btn');
+    btns.forEach(b => b.classList.remove('selected'));
+
+    const selected = document.querySelector(`.option-btn[data-index="${index}"]`);
+    if (selected) selected.classList.add('selected');
+
+    const checkBtn = document.getElementById('check-button');
+    if (checkBtn) checkBtn.disabled = false;
+}
+
+// ─── Answer Logic ─────────────────────────────────────────────────────────────
+
+/**
+ * Verifica la respuesta del usuario y proporciona feedback.
+ * Maneja la pérdida de vidas en respuestas incorrectas y reintentos.
+ */
+function checkAnswer() {
+    const exercise = currentActiveLesson.exercises[currentExerciseIndex];
+    let isCorrect = false;
+    let explanation = exercise.explanation || "";
+
+    if (exercise.type === 'multiple-choice' || exercise.type === 'multiple_choice') {
+        const selected = document.querySelector('.option-btn.selected');
+        if (!selected) return;
+        const val = parseInt(selected.dataset.index);
+        if (val === exercise.correctAnswer) isCorrect = true;
+
+        document.querySelectorAll('.option-btn').forEach(b => {
+            b.disabled = true;
+            if (parseInt(b.dataset.index) === exercise.correctAnswer) b.classList.add('correct');
+            else if (b.classList.contains('selected')) b.classList.add('incorrect');
+        });
+
+    } else if (exercise.type === 'input') {
+        const input = document.getElementById('answer-input');
+        if (!input) return;
+        input.disabled = true;
+
+        const normalize = (str) => str.trim().toLowerCase()
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "")
+            .replace(/\s{2,}/g, " ");
+
+        const userVal = normalize(input.value);
+        const correctVal = normalize(exercise.correctAnswer);
+
+        if (userVal === correctVal ||
+            (correctVal.length > 3 && userVal.includes(correctVal)) ||
+            (userVal.length > 3 && correctVal.includes(userVal))) {
+            isCorrect = true;
+        } else {
+            explanation = `Respuesta correcta: ${exercise.correctAnswer}. ` + explanation;
+        }
+    }
+
+    const feedback = document.getElementById('feedback-message');
+    const checkBtn = document.getElementById('check-button');
+
+    feedback.style.display = 'block';
+
+    if (isCorrect) {
+        feedback.className = 'feedback success';
+        feedback.innerHTML = `<i class="fas fa-check-circle"></i> <strong style="color: #15803d;">¡Correcto!</strong> <span style="color: #334155;">${escapeHTML(explanation)}</span>`;
+        currentLessonPoints += 10;
+
+        if (!exercise.isRetry) correctFirstTryCount++;
+
+        checkBtn.textContent = 'Continuar';
+        checkBtn.onclick = nextExercise;
+        checkBtn.className = 'action-btn success';
+
+    } else {
+        feedback.className = 'feedback error';
+
+        // Re-encolar el ejercicio para repaso al final
+        const retryExercise = { ...exercise, isRetry: true };
+        currentActiveLesson.exercises.push(retryExercise);
+
+        const retryMsg = "<br><small style='color: #ef4444; font-weight: 600;'>🔄 Repasaremos esto al final de la lección.</small>";
+        feedback.innerHTML = `<i class="fas fa-times-circle"></i> <strong style="color: #b91c1c;">Incorrecto.</strong> <span style="color: #334155;">${escapeHTML(explanation)}</span>${retryMsg}`;
+
+        if (!DB.isPro()) {
+            const currentLives = DB.getStats().lives;
+            DB.deductLife();
+            animateEnergyLoss(currentLives - 1);
+            updateStatsDisplay();
+
+            const livesDisplay = document.getElementById('energy-display');
+            if (livesDisplay) {
+                livesDisplay.classList.add('shake');
+                setTimeout(() => livesDisplay.classList.remove('shake'), 500);
+            }
+
+            if (DB.getLives() <= 0) {
+                setTimeout(() => {
+                    const currentNodes = DB.getStats().nodes || 0;
+                    const RECHARGE_COST = 100;
+                    const canAfford = currentNodes >= RECHARGE_COST;
+
+                    Swal.fire({
+                        title: '¡Te quedaste sin energía!',
+                        html: `
+                            <p style="margin-bottom:16px;">Vuelve más tarde para recuperar energías 💔</p>
+                            <div style="background:#f1f5f9;border-radius:12px;padding:14px;margin-bottom:4px;">
+                                <div style="font-weight:700;margin-bottom:6px;">⚡ Recarga instantánea</div>
+                                <div style="font-size:13px;color:#64748b;">Restaura todas las energías</div>
+                                <div style="margin-top:8px;font-weight:800;letter-spacing:1px;">100 <span style="color:#00C8FF;">Nodos</span> → +5 ⚡</div>
+                                <div style="margin-top:4px;font-size:13px;color:${canAfford ? '#10b981' : '#ef4444'}">
+                                    Tu saldo: <b>${currentNodes} Nodos</b> ${canAfford ? '✔' : '(saldo insuficiente)'}
+                                </div>
+                            </div>`,
+                        icon: 'error',
+                        showDenyButton: canAfford,
+                        confirmButtonText: 'Volver al inicio',
+                        confirmButtonColor: '#64748b',
+                        denyButtonText: '⚡ Recargar (100 Nodos)',
+                        denyButtonColor: '#00C8FF',
+                        allowOutsideClick: false
+                    }).then((result) => {
+                        if (result.isDenied) {
+                            const spend = DB.spendNodes(RECHARGE_COST);
+                            if (spend.success) {
+                                while (DB.getLives() < 5) DB.regenerateLife();
+                                updateStatsDisplay();
+                                showCustomAlert('¡Energía recargada!', `⚡ Tienes 5 energías de nuevo.<br><span style="color:#00C8FF;">Te quedan <b>${spend.remaining} Nodos</b>.</span>`, 'success');
+                            }
+                        } else {
+                            returnToLessons();
+                        }
+                    });
+                }, 1000);
+                return;
+            }
+        }
+
+        currentLessonPoints += 5; // Crédito parcial por intento
+        checkBtn.textContent = 'Continuar';
+        checkBtn.onclick = nextExercise;
+    }
+}
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+
+function previousExercise() {
+    if (currentExerciseIndex > 0) {
+        currentExerciseIndex--;
+        renderExercise();
+        updateProgress();
+    }
+}
+
+function nextExercise() {
+    currentExerciseIndex++;
+    if (currentExerciseIndex < currentActiveLesson.exercises.length) {
+        sessionStorage.setItem('activeLessonState', JSON.stringify({
+            lessonId: currentActiveLesson.id,
+            index: currentExerciseIndex,
+            points: currentLessonPoints
+        }));
+        renderExercise();
+        updateProgress();
+        updateExerciseCounter();
+    } else {
+        completeLesson();
+    }
+}
+
+// ─── Lesson Completion ────────────────────────────────────────────────────────
+
+function completeLesson() {
+    sessionStorage.removeItem('activeLessonState');
+
+    const fill = document.getElementById('progress-fill');
+    if (fill) fill.style.width = '100%';
+
+    document.getElementById('exercise-content').style.display = 'none';
+    document.getElementById('completion-screen').classList.add('show');
+
+    // Guardar datos
+    DB.addPoints(currentLessonPoints);
+    const NODES_PER_LESSON = 50;
+    DB.addNodes(NODES_PER_LESSON);
+    DB.completeLesson(currentActiveLesson.id);
+    DB.updateStreak();
+
+    // Actualizar UI de la pantalla de completación
+    const pointsDisplay = document.getElementById('lesson-points');
+    if (pointsDisplay) pointsDisplay.textContent = currentLessonPoints;
+
+    const nodesEarnedDisplay = document.getElementById('lesson-nodes-earned');
+    if (nodesEarnedDisplay) nodesEarnedDisplay.textContent = NODES_PER_LESSON;
+
+    // Calcular estadísticas de la sesión
+    const durationSeconds = Math.floor((Date.now() - lessonStartTime) / 1000);
+    const minutes = Math.floor(durationSeconds / 60);
+    const seconds = durationSeconds % 60;
+    const timeString = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+    let accuracy = 0;
+    if (initialExerciseCount > 0) {
+        accuracy = Math.round((correctFirstTryCount / initialExerciseCount) * 100);
+    }
+
+    const timeEl = document.getElementById('lesson-time');
+    const accEl = document.getElementById('lesson-accuracy');
+    if (timeEl) timeEl.textContent = timeString;
+    if (accEl) accEl.textContent = `${accuracy}%`;
+
+    const pointsEarned = document.getElementById('lesson-points-earned');
+    if (pointsEarned) pointsEarned.textContent = currentLessonPoints;
+
+    updateStatsDisplay();
+}
+
+// ─── Session Resume (bfcache) ─────────────────────────────────────────────────
+
+/**
+ * Cuando el usuario regresa desde PayPal/Stripe usando el botón atrás,
+ * el navegador restaura la página desde el bfcache con el modal de
+ * "Redirigiendo..." aún abierto. Este listener lo cierra automáticamente.
+ */
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) window.location.reload();
+});
+
+// ─── Keyboard Shortcuts ───────────────────────────────────────────────────────
+
+document.addEventListener('keydown', (e) => {
+    const lessonView = document.getElementById('lesson-view');
+    if (!lessonView || lessonView.style.display === 'none') return;
+
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
+
+    if (e.key === 'Escape') exitLesson();
+
+    if (e.key === 'ArrowRight') {
+        const checkBtn = document.getElementById('check-button');
+        if (checkBtn && !checkBtn.disabled && checkBtn.style.display !== 'none') checkBtn.click();
+    }
+});
+
+// Exit button listener
+document.addEventListener('DOMContentLoaded', () => {
+    const exitBtn = document.querySelector('.exit-button');
+    if (exitBtn) {
+        exitBtn.addEventListener('click', (e) => { e.preventDefault(); exitLesson(); });
+    }
+});
+
+// ─── Global exposure ──────────────────────────────────────────────────────────
+
+if (typeof window !== 'undefined') {
+    window.exitLesson = exitLesson;
+    window.startLesson = startLesson;
+    window.selectOption = selectOption;
+    window.checkAnswer = checkAnswer;
+    window.nextExercise = nextExercise;
+    window.previousExercise = previousExercise;
+    window.returnToLessons = returnToLessons;
+}
