@@ -105,6 +105,10 @@ function renderLeaderboardModal(users) {
             safeName = u.name.replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
+        // BUG FIX: u.points puede ser undefined si el doc de Firestore es legacy.
+        // Normalizar a 0 antes de llamar toLocaleString().
+        const safePoints = (u.points ?? 0).toLocaleString();
+
         rowsHtml += `
             <div class="${rowClass}">
                 <div class="lb-rank">${rankIcon}</div>
@@ -112,7 +116,7 @@ function renderLeaderboardModal(users) {
                     <div class="lb-avatar"><i class="fas fa-user-circle"></i></div>
                     <div class="lb-name">${safeName} ${proBadge}</div>
                 </div>
-                <div class="lb-points">${u.points.toLocaleString()} pts</div>
+                <div class="lb-points">${safePoints} pts</div>
             </div>
         `;
     });
@@ -161,10 +165,18 @@ function renderLeaderboardModal(users) {
         showConfirmButton: true,
         confirmButtonText: 'Cerrar',
         confirmButtonColor: 'var(--primary-color)',
+        showDenyButton: true,
+        denyButtonText: '<i class="fas fa-sync-alt"></i> Actualizar',
+        denyButtonColor: '#475569',
         background: 'var(--card-bg)',
         customClass: {
             popup: 'swal-themed swal-leaderboard',
             htmlContainer: 'lb-swal-html-container'
+        }
+    }).then((result) => {
+        // Si el usuario pulsa "Actualizar", recargar el leaderboard
+        if (result.isDenied) {
+            showLeaderboard();
         }
     });
 }

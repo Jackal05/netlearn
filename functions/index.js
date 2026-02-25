@@ -1370,13 +1370,13 @@ exports.getLeaderboard = onCall({ region: 'us-central1', cors: ['https://netlear
 
         usersSnapshot.forEach(doc => {
             const data = doc.data();
-            const stats = data.stats || { points: 0 };
+            const stats = data.stats || {};
             const user = data.user || {};
 
             leaderboard.push({
                 uid: doc.id,
                 name: user.name || 'Usuario Anónimo',
-                points: stats.points,
+                points: stats.points ?? 0,   // BUG FIX: stats.points puede ser undefined en docs legacy
                 isPro: user.plan === 'pro',
                 isCurrentUser: uid === doc.id
             });
@@ -1384,6 +1384,10 @@ exports.getLeaderboard = onCall({ region: 'us-central1', cors: ['https://netlear
 
         return { success: true, leaderboard };
     } catch (e) {
+        // BUG FIX: re-lanzar HttpsError tal cual para preservar el código original.
+        // Sin esto, resource-exhausted (rate limit) llegaba al cliente como 'internal'
+        // y el mensaje específico nunca se mostraba.
+        if (e instanceof HttpsError) throw e;
         console.error('Error obteniendo leaderboard:', e);
         throw new HttpsError('internal', 'Error obteniendo la tabla de líderes.');
     }

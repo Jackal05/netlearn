@@ -175,9 +175,9 @@ class FirebaseDB {
         // Comparamos _savedAt (cuándo se guardó el backup) con user.lastLogin
         // (cuándo Firestore fue escrito por última vez exitosamente).
         const backup = this._loadBackupFromStorage();
+        const firestoreLastLogin = snap.exists ? (snap.data().user?.lastLogin || 0) : 0;
         if (backup && backup._uid === this._uid) {
             const backupSavedAt = backup._savedAt || 0;
-            const firestoreLastLogin = snap.exists ? (snap.data().user?.lastLogin || 0) : 0;
             if (backupSavedAt > firestoreLastLogin) {
                 console.info('[FirebaseDB] Recuperando progreso desde respaldo local ' +
                     `(backup: ${new Date(backupSavedAt).toLocaleTimeString()}, ` +
@@ -185,8 +185,14 @@ class FirebaseDB {
                 const { _uid, _savedAt, ...backupData } = backup;
                 this.data = this._mergeWithDefault(backupData);
                 this.syncOfflineLives();
-                // Re-intentar sincronizar el progreso recuperado con Firestore
+                // Re-intentar sincronizar el progreso recuperado con Firestore.
+                // El backup se eliminará en la próxima sesión solo cuando Firestore
+                // confirme haber recibido estos datos (firestoreLastLogin >= backupSavedAt).
                 this._scheduleSave();
+            } else {
+                // Firestore tiene datos iguales o más recientes que el backup.
+                // El backup ya no es necesario — limpiarlo.
+                try { localStorage.removeItem(BACKUP_KEY); } catch (e) { /* ignorar */ }
             }
         }
         // ────────────────────────────────────────────────────────────────────
@@ -440,17 +446,15 @@ class FirebaseDB {
      * Cierra la sesión del usuario actual.
      */
     async logout() {
-        // Forzar guardado en Firestore antes de cerrar sesión.
-        // Si tiene éxito, Firestore ya tiene todo → limpiamos el respaldo local.
-        // Si falla (adblocker, sin conexión), el respaldo queda intacto para
-        // que la próxima sesión pueda recuperar el progreso.
-        try {
-            await this.forceSave();
-            // Firestore recibió el guardado: el respaldo local ya no es necesario.
-            localStorage.removeItem(BACKUP_KEY);
-        } catch (e) {
-            // No limpiar el backup — se usará para recuperación en el próximo login.
-        }
+        // Guardar backup síncrono antes de cualquier operación async.
+        this._saveBackupToStorage();
+        // Intentar flush a Firestore (best-effort).
+        // IMPORTANTE: NO borrar el backup aquí aunque forceSave() resuelva sin error:
+        // _flushToFirestore() puede fallar internamente y scheduling retries sin lanzar,
+        // lo que haría que logout() creyera que el write fue exitoso cuando no lo fue.
+        // El backup se limpia de forma segura y lazy en _loadFromFirestore() en el
+        // próximo login, cuando Firestore confirma tener datos iguales o más recientes.
+        try { await this.forceSave(); } catch (e) { /* ignorar */ }
         await auth.signOut();
         this.data = this._deepCopy(DEFAULT_DATA);
         this._uid = null;
