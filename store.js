@@ -136,7 +136,9 @@ function buyNodes(amount, price) {
 }
 
 async function processNodesPayment(amount) {
-    const paymentMethod = document.querySelector('input[name="payment-nodes"]:checked').value;
+    // BUG FIX: usar optional chaining para evitar crash si por alguna razón
+    // ningún radio está seleccionado (el modal fue manipulado o cerrado parcialmente).
+    const paymentMethod = document.querySelector('input[name="payment-nodes"]:checked')?.value || 'paypal';
 
     let productId;
     if (amount === 500) productId = 'nodes_500';
@@ -362,7 +364,8 @@ function activatePro() {
 }
 
 async function processPayment() {
-    const paymentMethod = document.querySelector('input[name="payment"]:checked').value;
+    // BUG FIX: optional chaining para evitar TypeError si no hay radio seleccionado.
+    const paymentMethod = document.querySelector('input[name="payment"]:checked')?.value || 'paypal';
     const selectedPlan = document.querySelector('input[name="billing"]:checked')?.value || 'annual';
     const productId = selectedPlan === 'annual' ? 'pro_annual' : 'pro_monthly';
 

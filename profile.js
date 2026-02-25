@@ -97,15 +97,29 @@ function editProfile() {
         if (!displayEmail) displayEmail = auth.currentUser.email;
     }
 
+    const nameChanges = DB.data.user.nameChanges ?? 0;
+    const userNodes = DB.data.stats?.nodes ?? 0;
+    const NAME_CHANGE_COST = 1000;
+    const nameChangeFree = nameChanges < 1;
+    const nameCostNotice = nameChangeFree
+        ? `<div style="display:flex; align-items:center; gap:8px; margin: 4px 0 16px; padding: 8px 12px; border-radius: 8px; background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.25);">
+               <i class="fas fa-gift" style="color: #10b981; font-size: 13px; flex-shrink:0;"></i>
+               <span style="font-size: 12px; color: #10b981; line-height: 1.4;">Tienes <strong>1 cambio de nombre gratuito</strong> disponible.</span>
+           </div>`
+        : `<div style="display:flex; align-items:center; gap:8px; margin: 4px 0 16px; padding: 8px 12px; border-radius: 8px; background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.25);">
+               <i class="fas fa-coins" style="color: #f59e0b; font-size: 13px; flex-shrink:0;"></i>
+               <span style="font-size: 12px; color: #f59e0b; line-height: 1.4;">Cambiar el nombre costará <strong>${NAME_CHANGE_COST} nodos</strong> (tienes ${userNodes}). Cambiar solo el correo es gratis.</span>
+           </div>`;
+
     Swal.fire({
         title: 'Editar Perfil',
         html: `
             <div style="text-align: left; margin-top: 10px;">
                 <label style="display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-color); font-size: 14px;">Nombre completo</label>
-                <input id="edit-name" class="swal2-input" style="width: 100%; margin: 0 0 20px; box-sizing: border-box;" value="${displayName || ''}" placeholder="Tu nombre">
-                
+                <input id="edit-name" class="swal2-input" style="width: 100%; margin: 0 0 6px; box-sizing: border-box;" value="${escapeHTML(displayName || '')}" placeholder="Tu nombre">
+                ${nameCostNotice}
                 <label style="display: block; margin-bottom: 8px; font-weight: 600; color: var(--text-color); font-size: 14px;">Correo electrónico</label>
-                <input id="edit-email" type="email" class="swal2-input" style="width: 100%; margin: 0; box-sizing: border-box;" value="${displayEmail || ''}" placeholder="tu@email.com">
+                <input id="edit-email" type="email" class="swal2-input" style="width: 100%; margin: 0; box-sizing: border-box;" value="${escapeHTML(displayEmail || '')}" placeholder="tu@email.com">
             </div>
         `,
         showCancelButton: true,
@@ -120,8 +134,19 @@ function editProfile() {
 
             if (!name) { Swal.showValidationMessage('El nombre no puede estar vacío'); return false; }
 
+            const usernameRegex = /^[a-zA-Z0-9_-]{3,30}$/;
+            if (!usernameRegex.test(name)) { Swal.showValidationMessage('Solo letras, números, _ y - (3-30 caracteres)'); return false; }
+
             const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             if (email && !emailRegex.test(email)) { Swal.showValidationMessage('Por favor ingresa un correo válido'); return false; }
+
+            // Verificar nodos suficientes si el nombre cambia y ya usó el cambio gratis
+            const normalizedNew = name.toLowerCase();
+            const nameActuallyChanges = normalizedNew !== (DB.data.user.name || '').toLowerCase();
+            if (nameActuallyChanges && nameChanges >= 1 && userNodes < NAME_CHANGE_COST) {
+                Swal.showValidationMessage(`Necesitas ${NAME_CHANGE_COST} nodos para cambiar tu nombre. Tienes ${userNodes}.`);
+                return false;
+            }
 
             return { name, email };
         }

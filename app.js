@@ -133,8 +133,9 @@ document.addEventListener('DOMContentLoaded', () => {
                             cancelButtonColor: '#64748b'
                         }).then((r) => {
                             if (r.isConfirmed) {
-                                currentLessonPoints = state.points || 0;
-                                startLesson(lessonToResume, state.index);
+                                // BUG FIX: pasar puntos como 3er argumento para que startLesson
+                                // no los sobreescriba con 0 internamente.
+                                startLesson(lessonToResume, state.index, state.points || 0);
                             } else {
                                 sessionStorage.removeItem('activeLessonState');
                                 sessionStorage.removeItem('lessonSessionStart');

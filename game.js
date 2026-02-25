@@ -29,9 +29,12 @@ let correctFirstTryCount = 0;
 
 /**
  * Inicia una lección y muestra su primer ejercicio.
- * @param {Object} lesson - Objeto de lección con sus ejercicios
+ * @param {Object} lesson           - Objeto de lección con sus ejercicios
+ * @param {number} [startIndex=0]   - Índice del ejercicio desde donde reanudar
+ *                                    (usado al recuperar sesión interrumpida)
+ * @param {number} [startPoints=0]  - Puntos acumulados de la sesión anterior
  */
-function startLesson(lesson) {
+function startLesson(lesson, startIndex = 0, startPoints = 0) {
     // Bloquear acceso a lecciones premium para usuarios free
     if (lesson.requiresPro && !DB.isPro()) {
         showUpgradeModal();
@@ -45,8 +48,17 @@ function startLesson(lesson) {
 
     // Deep copy para evitar mutar el estado global
     currentActiveLesson = structuredClone(lesson);
-    currentExerciseIndex = 0;
-    currentLessonPoints = 0;
+    // BUG FIX: respetar el índice de reanudación en lugar de siempre empezar en 0.
+    // Antes, app.js llamaba startLesson(lesson, state.index) pero el segundo
+    // argumento era ignorado, haciendo que "Continuar lección" siempre empezara
+    // desde el ejercicio 1 en lugar del punto guardado.
+    currentExerciseIndex = (typeof startIndex === 'number' && startIndex > 0)
+        ? Math.min(startIndex, lesson.exercises.length - 1)
+        : 0;
+    // BUG FIX: preservar los puntos de la sesión anterior al reanudar.
+    // Antes se forzaba a 0 aquí, por lo que app.js asignaba currentLessonPoints
+    // antes de la llamada pero startLesson() lo sobreescribía.
+    currentLessonPoints = (typeof startPoints === 'number' && startPoints > 0) ? startPoints : 0;
 
     // Stats init
     lessonStartTime = Date.now();
@@ -74,6 +86,13 @@ function startLesson(lesson) {
         index: currentExerciseIndex,
         points: currentLessonPoints
     }));
+    // BUG FIX: lessonSessionStart no se inicializaba aquí, solo en nextExercise().
+    // Si el usuario cerraba la pestaña en el primer ejercicio (antes de avanzar),
+    // la condición de recuperación en app.js (que requiere AMBOS sessionStorage)
+    // nunca se cumplía y la lección no se restauraba.
+    if (!sessionStorage.getItem('lessonSessionStart')) {
+        sessionStorage.setItem('lessonSessionStart', Date.now().toString());
+    }
 
     renderExercise();
     updateProgress();

@@ -2950,8 +2950,11 @@ h2 {
 }
 
 .app-footer strong {
+    font-family: 'Cinzel', Georgia, serif;
     color: #049FD9;
     font-weight: 600;
+    letter-spacing: 0.08em;
+    font-size: 11px;
 }
 
 /* ============================================
@@ -4692,4 +4695,112 @@ select,
     font-size: 15px;
     white-space: nowrap;
     padding-left: 12px;
+}
+
+/* ============================================================
+   DARK MODE — CORRECCIONES DE INCONSISTENCIAS
+   Componentes que usaban colores hardcoded en lugar de variables
+   ============================================================ */
+
+/* ── Lección bloqueada ───────────────────────────────────────────────────── */
+.dark-mode .lesson-card.locked {
+    background: var(--surface-bg);
+}
+
+/* ── Login input ─────────────────────────────────────────────────────────── */
+.dark-mode .login-form-new .login-input {
+    background: var(--input-bg);
+    color: var(--input-text);
+    border-inline: 2px solid var(--input-border);
+    box-shadow: none;
+}
+
+/* ── Tarjetas de teoría y ejercicio ─────────────────────────────────────── */
+.dark-mode .theory-card {
+    background: var(--card-bg);
+    border-color: var(--surface-border);
+}
+
+.dark-mode .theory-card h3 {
+    color: var(--heading-color);
+    border-bottom-color: var(--surface-border);
+}
+
+.dark-mode .theory-text {
+    color: var(--text-secondary);
+}
+
+.dark-mode .question-container {
+    background: var(--card-bg);
+}
+
+.dark-mode .question-text {
+    color: var(--heading-color);
+}
+
+.dark-mode .option-btn {
+    background: var(--card-bg);
+    border-color: var(--surface-border);
+    color: var(--text-secondary);
+}
+
+.dark-mode .option-btn:hover:not(:disabled) {
+    background: var(--surface-bg);
+    border-color: var(--input-border);
+}
+
+.dark-mode #placement-questions .option-btn {
+    background: var(--card-bg);
+    border-color: var(--surface-border);
+    color: var(--text-color);
+}
+
+/* ── Botones de navegación en ejercicios ─────────────────────────────────── */
+.dark-mode .nav-button {
+    background: var(--surface-bg);
+    color: var(--text-color);
+    border-color: var(--surface-border);
+}
+
+.dark-mode .nav-button:hover {
+    background: var(--input-bg);
+}
+
+.dark-mode .nav-btn.secondary {
+    background: var(--surface-bg);
+    color: var(--text-muted);
+}
+
+.dark-mode .nav-btn.secondary:hover:not(:disabled) {
+    background: var(--input-bg);
+    color: var(--text-color);
+}
+
+/* ── Modal de upgrade — benefit items y btn-ghost ───────────────────────── */
+.dark-mode .benefit-item {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.dark-mode .benefit-item:hover {
+    background: rgba(4, 159, 217, 0.1);
+}
+
+.dark-mode .btn-ghost:hover {
+    background: var(--surface-bg);
+    border-color: var(--input-border);
+    color: var(--text-color);
+}
+
+/* ── Botones de cerrar modales ───────────────────────────────────────────── */
+.dark-mode .modal-close-btn,
+.dark-mode .premium-close-btn,
+.dark-mode .checkout-close-btn {
+    background: var(--surface-bg) !important;
+    color: var(--text-muted) !important;
+}
+
+.dark-mode .modal-close-btn:hover,
+.dark-mode .premium-close-btn:hover,
+.dark-mode .checkout-close-btn:hover {
+    color: var(--text-color) !important;
 }

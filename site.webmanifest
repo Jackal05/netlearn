@@ -1,6 +1,8 @@
 {
-  "name": "MyWebSite",
-  "short_name": "MySite",
+  "name": "NetLearn",
+  "short_name": "NetLearn",
+  "start_url": "/",
+  "lang": "es",
   "icons": [
     {
       "src": "assets/img/web-app-manifest-192x192.png",

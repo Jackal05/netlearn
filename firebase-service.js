@@ -28,7 +28,8 @@ const DEFAULT_DATA = {
         proExpiresAt: null,        // timestamp de expiración ms
         productId: null,           // 'pro_monthly' | 'pro_annual'
         paymentProvider: null,     // 'stripe' | 'paypal'
-        paypalSubscriptionId: null // ID de suscripción recurrente de PayPal
+        paypalSubscriptionId: null, // ID de suscripción recurrente de PayPal
+        nameChanges: 0             // Cambios de nombre (1 gratis, luego 1000 nodos c/u)
     },
     stats: {
         points: 0,
@@ -182,7 +183,21 @@ class FirebaseDB {
             // Usar merge: true para no sobreescribir campos actualizados por Cloud Functions (ej. racha, plan)
             await ref.set(this.data, { merge: true });
         } catch (e) {
-            console.error('Error guardando en Firestore:', e);
+            // Registrar el código de error explícitamente para facilitar el diagnóstico.
+            // Los errores más comunes que bloquean el guardado silenciosamente son:
+            //   • permission-denied  → la regla Firestore rechazó la escritura (revisar validUserFields/validStatsFields)
+            //   • unavailable        → sin conexión (con enablePersistence la escritura se reintenta automáticamente)
+            const code = e?.code || 'unknown';
+            console.error(`[FirebaseDB] Error guardando en Firestore (${code}):`, e);
+
+            // Si es un error de permisos, mostrar en consola los datos que fallaron
+            // para facilitar la depuración de la regla que rechazó la escritura.
+            if (code === 'permission-denied') {
+                console.warn('[FirebaseDB] Datos que intentaron guardarse (user/stats):', {
+                    user: this.data?.user,
+                    stats: this.data?.stats
+                });
+            }
         }
     }
 
@@ -198,6 +213,11 @@ class FirebaseDB {
             stats: { ...DEFAULT_DATA.stats, ...remote.stats },
             progress: {
                 completedLessons: remote.progress?.completedLessons ?? [],
+                // BUG FIX: este campo no se preservaba en el merge, lo que causaba que:
+                // 1. Se descartara de memoria en cada login.
+                // 2. El siguiente forceSave() borrara el campo de Firestore (set+merge
+                //    reemplaza el mapa "progress" completo, no hace deep-merge).
+                placementUnlockedLessons: remote.progress?.placementUnlockedLessons ?? [],
                 unlockedModules: remote.progress?.unlockedModules ?? [0]
             },
             meta: { ...DEFAULT_DATA.meta, ...(remote.meta || {}) }
@@ -367,7 +387,8 @@ class FirebaseDB {
         if (!currentUser) return { success: false, error: 'No hay sesión activa.' };
 
         try {
-            const nameChanged = newName !== this.data.user.name;
+            const normalizedNewName = newName.trim().toLowerCase();
+            const nameChanged = normalizedNewName !== (this.data.user.name || '').toLowerCase();
             const emailChanged = newEmail && newEmail !== currentUser.email;
 
             // ── Cambio de nombre: claimUsername es atómico y gestiona también
@@ -375,17 +396,24 @@ class FirebaseDB {
             if (nameChanged) {
                 try {
                     const claimCF = functions.httpsCallable('claimUsername');
-                    const result = await claimCF({ username: newName });
+                    const result = await claimCF({ username: normalizedNewName });
                     if (!result.data?.success) {
                         return { success: false, error: 'No se pudo reservar el nombre. Inténtalo de nuevo.' };
                     }
-                    this.data.user.name = newName; // Sincronizar memoria
+                    this.data.user.name = normalizedNewName; // Sincronizar memoria (siempre en minúsculas)
+                    this.data.user.nameChanges = (this.data.user.nameChanges ?? 0) + 1;
+                    if (result.data.nodesCost > 0) {
+                        this.data.stats.nodes = Math.max(0, (this.data.stats.nodes ?? 0) - result.data.nodesCost);
+                    }
                 } catch (cfErr) {
                     if (cfErr.code === 'functions/already-exists') {
                         return { success: false, error: 'El nombre de usuario ya está en uso.' };
                     }
                     if (cfErr.code === 'functions/invalid-argument') {
                         return { success: false, error: 'Nombre inválido. Solo letras, números, _ y - (3-30 caracteres).' };
+                    }
+                    if (cfErr.code === 'functions/failed-precondition') {
+                        return { success: false, error: cfErr.message.replace('3 INVALID_ARGUMENT: ', '').replace('9 FAILED_PRECONDITION: ', '') };
                     }
                     return { success: false, error: 'No se pudo actualizar el nombre. Inténtalo de nuevo.' };
                 }
@@ -397,8 +425,9 @@ class FirebaseDB {
             if (emailChanged) {
                 await currentUser.updateEmail(newEmail);
                 this.data.user.email = newEmail;
-                // Si solo cambió el email, guardar el perfil completo
-                if (!nameChanged) this._scheduleSave();
+                // Siempre persistir el email actualizado en Firestore,
+                // independientemente de si el nombre también cambió.
+                this._scheduleSave();
             }
 
             return { success: true };

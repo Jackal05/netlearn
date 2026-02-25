@@ -36,7 +36,8 @@ function defaultData(name, email) {
             joinedDate: Date.now(),
             lastLogin: Date.now(),
             hasTakenPlacementTest: false,
-            plan: 'free'
+            plan: 'free',
+            nameChanges: 0   // Contador de cambios de nombre (1 gratis, luego 1000 nodos c/u)
         },
         stats: {
             points: 0,
@@ -48,6 +49,7 @@ function defaultData(name, email) {
         },
         progress: {
             completedLessons: [],
+            placementUnlockedLessons: [],
             unlockedModules: [0]
         },
         meta: {
@@ -494,14 +496,32 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn
         throw new HttpsError('not-found', 'Perfil de usuario no disponible. Intenta de nuevo en unos segundos.');
     }
 
-    const currentName = userSnap.data()?.user?.name || null;
+    const userData = userSnap.data();
+    const currentName = userData?.user?.name || null;
+    const nameChanges = userData?.user?.nameChanges ?? 0;
     const desiredRef = db.collection('usernames').doc(username);
     const oldUsernameRef = currentName ? db.collection('usernames').doc(currentName) : null;
 
     // Si ya tiene este nombre, no hay nada que hacer
     if (currentName === username) {
-        return { success: true };
+        return { success: true, nodesCost: 0 };
     }
+
+    // ── Control de costo por cambio de nombre ────────────────────────────────
+    const FREE_CHANGES = 1;
+    const NODE_COST = 1000;
+    const requiresPayment = nameChanges >= FREE_CHANGES;
+
+    if (requiresPayment) {
+        const currentNodes = userData?.stats?.nodes ?? 0;
+        if (currentNodes < NODE_COST) {
+            throw new HttpsError(
+                'failed-precondition',
+                `Necesitas ${NODE_COST} nodos para cambiar tu nombre. Tienes ${currentNodes}.`
+            );
+        }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     try {
         await db.runTransaction(async (tx) => {
@@ -509,17 +529,21 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn
 
             // Solo bloqueamos si existe Y le pertenece a otro usuario
             if (desiredSnap.exists && desiredSnap.data()?.uid !== uid) {
-                throw Object.assign(
-                    new HttpsError('already-exists', 'Este nombre de usuario ya está en uso.'),
-                    { code: 'NAME_TAKEN' }
-                );
+                throw new HttpsError('already-exists', 'Este nombre de usuario ya está en uso.');
             }
 
             // Reservar el nombre deseado
             tx.set(desiredRef, { uid, reservedAt: Date.now() });
 
-            // Actualizar el documento de usuario con el nombre elegido
-            tx.update(userRef, { 'user.name': username });
+            // Actualizar nombre, incrementar contador y descontar nodos si aplica
+            const userUpdate = {
+                'user.name': username,
+                'user.nameChanges': admin.firestore.FieldValue.increment(1)
+            };
+            if (requiresPayment) {
+                userUpdate['stats.nodes'] = admin.firestore.FieldValue.increment(-NODE_COST);
+            }
+            tx.update(userRef, userUpdate);
 
             // Liberar la reserva del nombre anterior (si era diferente)
             if (oldUsernameRef && currentName !== username) {
@@ -527,7 +551,7 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn
             }
         });
 
-        return { success: true };
+        return { success: true, nodesCost: requiresPayment ? NODE_COST : 0 };
 
     } catch (e) {
         if (e instanceof HttpsError) throw e;
@@ -1094,6 +1118,10 @@ exports.checkExpiredSubscriptions = onSchedule(
                 'user.proExpiresAt': null,
                 'user.productId': null,
                 'user.paymentProvider': null,
+                // BUG FIX: faltaba limpiar paypalSubscriptionId, que quedaba en Firestore
+                // tras el downgrade por expiración. cancelSubscription sí lo limpiaba
+                // pero checkExpiredSubscriptions no lo hacía.
+                'user.paypalSubscriptionId': null,
             });
             downgradeCount++;
 

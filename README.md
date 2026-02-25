@@ -2,6 +2,7 @@
 
 [![Estado](https://img.shields.io/badge/Estado-En%20producción-success)](https://netlearn.net)
 [![Firebase](https://img.shields.io/badge/Backend-Firebase-orange)](https://firebase.google.com)
+[![Node.js](https://img.shields.io/badge/Functions-Node.js%2022-green)](https://nodejs.org)
 [![Licencia](https://img.shields.io/badge/Licencia-MIT-blue)](LICENSE)
 
 > **Experiencia de aprendizaje gamificada tipo Duolingo para dominar redes de computadoras**
@@ -17,29 +18,36 @@
 - **Sistema de vidas** — 5 vidas con regeneración automática cada 30 minutos
 - **Racha diaria** — Racha sincronizada con Cloud Functions (no manipulable desde el cliente)
 - **Test de nivel inicial** — 20 preguntas para personalizar el punto de partida
+- **Leaderboard global** — Ranking en tiempo real por puntos via Cloud Function
 
 ### 📚 Contenido
 - **4 módulos** con 15 lecciones estructuradas y progresión secuencial
 - **150+ ejercicios** de tipo Theory, Multiple Choice e Input
 - Módulos desbloqueables según resultado del placement test
+- Reanudación de lección en el ejercicio exacto donde se dejó
 
 ### 🔒 Autenticación y Usuarios
 - **Firebase Authentication** — Email/contraseña y Google Sign-In
 - **Verificación de correo obligatoria** — Gate de acceso: sin verificar, no hay acceso al dashboard
 - **Email de verificación personalizado** — HTML de marca desde `netlearnapp@gmail.com` vía Gmail SMTP
-- **Nombres de usuario únicos** — Validación en tiempo real, case-insensitive
+- **Nombres de usuario únicos** — Validación en tiempo real, case-insensitive, atómico con transacciones Firestore
+- **Login por nombre de usuario** — El email nunca sale del servidor (Custom Token flow)
 - **Emails únicos** — Verificados en tiempo real antes de registrar
 - **Recuperación de contraseña** — Email HTML personalizado via Cloud Function
+- **Cambio de nombre con costo** — 1 cambio gratuito, los siguientes cuestan 1,000 nodos
 
 ### 💎 Planes y Pagos
 - **Plan Gratuito / Pro** — Gestión por Cloud Functions + Stripe / PayPal
+- **Protección anti-replay** — Cada PaymentIntent solo puede canjearse una vez
 - **Códigos promocionales** — Validación server-side con rate limiting
 - **Cancelación de suscripción** — Directamente desde el perfil
+- **Expiración automática** — Cron diario que baja a Free los planes vencidos
 
 ### 🎨 Diseño
-- **Modo oscuro** — Variables CSS completas, toggle persistente, transiciones suaves
+- **Modo oscuro completo** — Variables CSS en todos los componentes, toggle persistente
 - **Glassmorphism** — Header y tarjetas con backdrop-filter
 - **SweetAlert2** — Todos los modales respetan el modo oscuro
+- **PWA** — Web App Manifest con iconos y soporte standalone
 
 ---
 
@@ -47,21 +55,25 @@
 
 ```
 netlearn/
-├── index.html              # Página principal
-├── reset-password.html     # Reset de contraseña Y verificación de email
-├── styles.css              # Sistema de diseño completo (~4,400 líneas)
+├── index.html              # Página principal (SPA)
+├── reset-password.html     # Reset de contraseña y verificación de email
+├── styles.css              # Sistema de diseño completo (~4,800 líneas)
+├── login.css               # Estilos específicos del formulario de login/registro
 ├── firebase-config.js      # Inicialización Firebase + variables globales (auth, db)
-├── firebase-service.js     # Clase FirebaseDB: sync Firestore, auth, Cloud Functions
-├── lessons.js              # Array de lecciones y ejercicios
+├── firebase-service.js     # Clase FirebaseDB: cache en memoria, sync Firestore, auth, CFs
+├── lessons.js              # Array estático de lecciones y ejercicios (150+)
 ├── ui.js                   # Renderizado del dashboard, roadmap, stats, tema
-├── auth.js                 # Login, registro, verificación email, sesión
+├── auth.js                 # Login, registro, Google auth, verificación email, sesión
 ├── placement.js            # Test de nivel inicial (20 preguntas)
-├── game.js                 # Motor de lecciones y ejercicios
-├── store.js                # Tienda de nodos, modal Pro, Stripe/PayPal
-├── profile.js              # Vista y edición de perfil
-├── app.js                  # Bootstrap DOMContentLoaded (141 líneas)
+├── game.js                 # Motor de lecciones y ejercicios, sistema de vidas
+├── store.js                # Tienda de nodos, modal Pro, checkout Stripe/PayPal
+├── profile.js              # Vista y edición de perfil, cambio de nombre con costo
+├── leaderboard.js          # Modal de ranking global
+├── app.js                  # Bootstrap DOMContentLoaded, reanudación de sesión
+├── site.webmanifest        # PWA manifest
 ├── functions/
-│   ├── index.js            # 15 Cloud Functions (Node.js 18)
+│   ├── index.js            # 16 Cloud Functions (Node.js 22)
+│   ├── payments.js         # Lógica de pagos Stripe + PayPal
 │   └── .env                # Variables de entorno (no commitear)
 └── assets/img/             # Logos y favicons
 ```
@@ -72,34 +84,47 @@ netlearn/
 
 ```
 Browser
-  ├── firebase-config.js  → init Firebase SDK
-  ├── firebase-service.js → FirebaseDB class
+  ├── firebase-config.js  → init Firebase SDK (compat 10.x)
+  ├── firebase-service.js → FirebaseDB singleton
   │     ├── In-memory cache (this.data) → lecturas síncronas
-  │     ├── Firestore sync con debounce 800ms
+  │     ├── Firestore sync con debounce 800ms + forceSave()
   │     └── Llamadas a Cloud Functions
-  └── [9 módulos JS] → UI, auth, juego, tienda, perfil...
+  └── [10 módulos JS] → UI, auth, juego, tienda, perfil, leaderboard...
 
 Firebase
   ├── Authentication  → email/pass + Google
-  ├── Firestore       → datos de usuario (con offline persistence)
+  ├── Firestore       → datos de usuario (con offline persistence + IndexedDB)
   ├── Hosting         → netlearn.net
-  └── Cloud Functions (us-central1)
-        ├── onUserCreated          → crea doc en Firestore al registrar
-        ├── claimUsername          → reserva de nombre atómico
+  └── Cloud Functions (us-central1, Node.js 22)
+        ├── onUserCreated              → crea doc en Firestore al registrar (atómico)
+        ├── onUserDeleted              → limpia Firestore al borrar cuenta
+        ├── claimUsername              → reserva de nombre con costo de nodos
         ├── checkUsernameAvailability  → validación real-time (case-insensitive)
         ├── checkEmailAvailability     → validación real-time
-        ├── sendVerificationEmail      → email HTML via Gmail SMTP
-        ├── sendPasswordResetEmail     → email HTML via Gmail SMTP
-        ├── loginWithUsername          → login por nombre de usuario
-        ├── syncStreak                 → racha diaria
-        ├── validatePlanUpgrade        → upgrade a Pro
+        ├── sendVerificationEmail      → email HTML vía Gmail SMTP
+        ├── sendPasswordResetEmail     → email HTML vía Gmail SMTP
+        ├── loginWithUsername          → login por nombre (Custom Token, email nunca expuesto)
+        ├── syncStreak                 → racha diaria (servidor es fuente de verdad)
+        ├── validatePlanUpgrade        → upgrade a Pro con protección anti-replay
+        ├── getLeaderboard             → ranking global por stats.points
         ├── redeemPromoCode            → códigos promo con rate limiting
-        ├── cancelSubscription         → cancelar suscripción
+        ├── cancelSubscription         → cancelar suscripción Stripe/PayPal
         ├── createCheckoutSession      → Stripe/PayPal checkout
         ├── stripeWebhook              → webhook de pagos Stripe
         ├── paypalWebhook              → webhook de pagos PayPal
-        └── checkExpiredSubscriptions  → cron diario de downgrades
+        └── checkExpiredSubscriptions  → cron diario de downgrades automáticos
 ```
+
+---
+
+## 🛡️ Seguridad
+
+- **Firestore Rules** — `user.plan`, `user.email`, `user.joinedDate` son inmutables desde el cliente; solo Admin SDK puede escribirlos
+- **Rate limiting** — Ventana deslizante con transacciones Firestore en: login, checkUsername, checkEmail, claimUsername, redeemPromoCode
+- **Anti-replay** — Colección `_usedPayments` para evitar reusar PaymentIntents
+- **XSS prevention** — `escapeHTML()` en todos los inputs que se inyectan en HTML; DOMPurify cargado para contenido dinámico
+- **CSP** — Content-Security-Policy estricto en Firebase Hosting headers
+- **Login seguro por username** — Email nunca sale del servidor; flujo: username → UID → email (server) → Custom Token → cliente
 
 ---
 
@@ -108,13 +133,13 @@ Firebase
 | Capa | Tecnología | Versión |
 |------|-----------|---------|
 | Frontend | HTML5 + CSS3 + Vanilla JS | ES6+ |
-| Auth + DB | Firebase Authentication + Firestore | SDK 10.x |
-| Backend | Firebase Cloud Functions (Node.js) | 18 |
-| Email | Nodemailer + Gmail SMTP | — |
-| Pagos | Stripe + PayPal | — |
+| Auth + DB | Firebase Authentication + Firestore | SDK 10.14.1 |
+| Backend | Firebase Cloud Functions (Node.js) | 22 |
+| Email | Nodemailer + Gmail SMTP | 8.x |
+| Pagos | Stripe + PayPal Server SDK | 20.x / 2.x |
 | UI Modals | SweetAlert2 | 11.x |
 | Icons | Font Awesome | 6.5.1 |
-| Fonts | Google Fonts (Nunito) | — |
+| Fonts | Google Fonts (Nunito, Inter, JetBrains Mono) | — |
 | Hosting | Firebase Hosting | — |
 
 ---
@@ -122,7 +147,7 @@ Firebase
 ## 🚀 Setup de Desarrollo
 
 ### Requisitos
-- Node.js 18+
+- Node.js 22+
 - Firebase CLI (`npm install -g firebase-tools`)
 - Cuenta Firebase con proyecto configurado
 
@@ -139,17 +164,20 @@ FRONTEND_URL=https://netlearn.net
 
 ### Instalación
 ```bash
-git clone https://github.com/tuusuario/netlearn.git
+git clone https://github.com/Jackal05/netlearn.git
 cd netlearn
 npm install --prefix functions
 
 # Desarrollo local
 firebase serve
 
-# Deploy
+# Deploy selectivo
 firebase deploy --only hosting
 firebase deploy --only functions
-firebase deploy  # todo
+firebase deploy --only firestore:rules
+
+# Deploy completo
+firebase deploy
 ```
 
 ---
@@ -158,26 +186,32 @@ firebase deploy  # todo
 
 ```
 1. Registro
-   → Validación en tiempo real (nombre + email únicos)
+   → Validación en tiempo real (nombre + email únicos, case-insensitive)
    → createUserWithEmailAndPassword
-   → onUserCreated CF → crea doc en Firestore
-   → claimUsername CF → reserva nombre de usuario
-   → sendVerificationEmail CF → envía email HTML desde Gmail
+   → onUserCreated CF → crea doc Firestore con esquema por defecto (atómico)
+   → claimUsername CF → reserva nombre en colección usernames (transacción)
+   → sendVerificationEmail CF → email HTML desde Gmail
 
 2. Verificación de correo
    → Usuario abre email → link a reset-password.html?mode=verifyEmail
    → applyActionCode(oobCode) → email marcado como verificado ✅
-   → Usuario regresa a index.html → gate levantado → accede al dashboard
+   → Regresa a index.html → gate levantado → accede al dashboard
 
 3. Login
-   → Con email/contraseña o nombre de usuario (via CF loginWithUsername)
+   → Con email/contraseña o nombre de usuario (CF loginWithUsername → Custom Token)
    → O con Google Sign-In (emailVerified = true automáticamente)
    → Si emailVerified=false → pantalla de verificación pendiente
 
 4. Dashboard
-   → Placement test (si es primer acceso)
+   → Placement test (si es primer acceso) → desbloquea lecciones según resultado
    → Roadmap de lecciones con progresión secuencial
-   → Lecciones: teoría + ejercicios interactivos
+   → Reanudación automática si hay lección en progreso (sessionStorage)
+   → Lecciones: teoría + ejercicios interactivos con sistema de vidas
+
+5. Cambio de nombre de usuario
+   → 1 cambio gratuito por cuenta
+   → Cambios adicionales: 1,000 nodos c/u
+   → Atómico: libera nombre anterior, reserva nuevo, descuenta nodos en una transacción
 ```
 
 ---
@@ -187,29 +221,33 @@ firebase deploy  # todo
 | Métrica | Valor |
 |---------|-------|
 | **Módulos JS** | 10 archivos |
-| **Cloud Functions** | 15 funciones |
+| **Cloud Functions** | 16 funciones |
 | **Lecciones** | 15 |
 | **Ejercicios** | 150+ |
 | **Preguntas Placement** | 20 |
-| **Líneas CSS** | ~4,400 |
+| **Líneas CSS** | ~4,800 |
 
 ---
 
 ## 🔮 Roadmap
 
 ### Completado ✅
-- [x] Modularización completa (`app.js` → 9 módulos)
+- [x] Modularización completa (`app.js` → 10 módulos)
 - [x] Firebase Auth + Firestore (reemplazó LocalStorage)
 - [x] Verificación de correo obligatoria con email personalizado
 - [x] Validación en tiempo real de nombre/email al registrar
-- [x] Sistema pro (Stripe + PayPal + CF)
-- [x] Modo oscuro completo con variables CSS
-- [x] Corrección de bug `unlockModule()` en placement test
+- [x] Login por nombre de usuario (Custom Token, email nunca expuesto)
+- [x] Sistema Pro (Stripe + PayPal + Cloud Functions)
+- [x] Leaderboard global por puntos
+- [x] Modo oscuro completo con variables CSS en todos los componentes
+- [x] Reanudación de lección en el ejercicio exacto donde se dejó
+- [x] Cambio de nombre con sistema de costo en nodos
+- [x] Rate limiting con ventana deslizante en todas las CFs sensibles
+- [x] Protección anti-replay en pagos
 
 ### Próximo
-- [ ] DOMPurify para sanitizar contenido de teoría (XSS)
+- [ ] DOMPurify aplicado al contenido de teoría (HTML dinámico de lecciones)
 - [ ] Nuevos tipos de ejercicios (drag & drop, matching)
-- [ ] Leaderboard global (query Firestore por `stats.points`)
 - [ ] Sistema de logros/badges
 - [ ] Service Worker (PWA offline)
 - [ ] Gráficos de progreso (Chart.js)
