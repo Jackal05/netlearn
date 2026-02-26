@@ -222,13 +222,15 @@ class FirebaseDB {
         const MAX_RETRIES = 5;
         let snap;
         for (let i = 0; i < MAX_RETRIES; i++) {
-            // Forzar lectura desde el servidor para evitar que el cache de
-            // enablePersistence (IndexedDB, separado por origen) devuelva datos
-            // obsoletos.  Esto ocurre especialmente al alternar entre localhost
-            // y producción: cada origen tiene su propia caché y la de localhost
-            // no se actualiza cuando el usuario trabaja en producción.
+            // En localhost el cache de enablePersistence (IndexedDB) es de un
+            // origen diferente al de producción, por lo que puede contener datos
+            // obsoletos. Forzamos lectura desde el servidor solo en desarrollo.
+            // En producción el cache siempre está al día → usarlo es más rápido.
+            const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
             try {
-                snap = await ref.get({ source: 'server' });
+                snap = isLocal
+                    ? await ref.get({ source: 'server' })
+                    : await ref.get();
             } catch (_networkErr) {
                 // Sin conexión o servidor inalcanzable → usar caché como fallback
                 snap = await ref.get();
