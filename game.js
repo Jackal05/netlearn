@@ -126,6 +126,7 @@ function exitLesson() {
 function returnToLessons() {
     currentActiveLesson = null;
     sessionStorage.removeItem('activeLessonState');
+    sessionStorage.removeItem('lessonSessionStart');
     document.getElementById('lesson-view').style.display = 'none';
     document.getElementById('lesson-list-view').style.display = 'block';
 
@@ -439,7 +440,8 @@ function completeLesson() {
     document.getElementById('completion-screen').classList.add('show');
 
     // Guardar datos
-    DB.addPoints(currentLessonPoints);
+    const pointsResult = DB.addPoints(currentLessonPoints);
+    currentLessonPoints = pointsResult.added; // Actualizar para mostrar el x2 si está activo
     const NODES_PER_LESSON = 50;
     DB.addNodes(NODES_PER_LESSON);
     DB.completeLesson(currentActiveLesson.id);
@@ -487,9 +489,7 @@ function completeLesson() {
  * el navegador restaura la página desde el bfcache con el modal de
  * "Redirigiendo..." aún abierto. Este listener lo cierra automáticamente.
  */
-window.addEventListener('pageshow', (event) => {
-    if (event.persisted) window.location.reload();
-});
+// Nota: el handler de pageshow para bfcache está centralizado en app.js
 
 // ─── Keyboard Shortcuts ───────────────────────────────────────────────────────
 

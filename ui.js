@@ -73,24 +73,22 @@ function loadLives() { }
 function updateStatsDisplay() {
     const stats = DB.getStats();
 
-    if (stats.nodes === undefined) {
-        stats.nodes = 500;
-        DB.save();
-    }
-
     const completed = DB.data.progress.completedLessons.length;
 
-    document.getElementById('total-points').textContent = stats.points;
+    const pointsEl = document.getElementById('total-points');
+    if (pointsEl) pointsEl.textContent = stats.points;
 
     const nodesDisplay = document.getElementById('nodes-display');
     if (nodesDisplay) nodesDisplay.textContent = stats.nodes;
 
-    document.getElementById('streak').textContent = stats.streak;
+    const streakEl = document.getElementById('streak');
+    if (streakEl) streakEl.textContent = stats.streak;
 
     const livesDisplay = document.getElementById('energy-display');
     if (livesDisplay) livesDisplay.textContent = DB.isPro() ? '\u221e' : stats.lives;
 
-    document.getElementById('completed-lessons').textContent = completed;
+    const lessonsEl = document.getElementById('completed-lessons');
+    if (lessonsEl) lessonsEl.textContent = completed;
 
     const upgradeBtn = document.getElementById('upgrade-pro-btn');
     const profileManageBtn = document.getElementById('profile-manage-pro-btn');
@@ -369,14 +367,24 @@ function initTheme() {
     }
 
     if (themeToggle) {
-        const isDark = document.body.classList.contains('dark-mode');
-        themeToggle.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+        const updateThemeToggleUI = () => {
+            const isDark = document.body.classList.contains('dark-mode');
+            themeToggle.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+            themeToggle.innerHTML = isDark
+                ? '<i class="fas fa-sun" style="font-size: 24px; color: #f59e0b;"></i>'
+                : '<i class="fas fa-moon" style="font-size: 24px; color: #a855f7;"></i>';
+            themeToggle.style.background = isDark ? 'rgba(245, 158, 11, 0.15)' : 'rgba(168, 85, 247, 0.15)';
+            themeToggle.style.borderColor = isDark ? 'rgba(245, 158, 11, 0.3)' : 'rgba(168, 85, 247, 0.3)';
+        };
+
+        // Inicializar UI web
+        updateThemeToggleUI();
 
         themeToggle.addEventListener('click', () => {
             document.body.classList.toggle('dark-mode');
             const isDarkNow = document.body.classList.contains('dark-mode');
             localStorage.setItem('theme', isDarkNow ? 'dark' : 'light');
-            themeToggle.setAttribute('aria-label', isDarkNow ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+            updateThemeToggleUI();
         });
     }
 }

@@ -53,11 +53,27 @@ function toggleProfile() {
 /** Actualiza todos los datos visibles en la vista de perfil. */
 function updateProfileStats() {
     const stats = DB.getStats();
+    const inventory = DB.getInventory ? DB.getInventory() : { streakFreezes: 0, xpMultiplierActiveUntil: null };
     const completed = DB.data.progress.completedLessons.length;
     const user = DB.data.user;
 
     document.getElementById('profile-points').textContent = stats.points;
     document.getElementById('profile-lessons').textContent = completed;
+
+    const profileFreezes = document.getElementById('profile-freezes');
+    if (profileFreezes) profileFreezes.textContent = inventory.streakFreezes || 0;
+
+    const profileMultiplier = document.getElementById('profile-multiplier');
+    if (profileMultiplier) {
+        if (inventory.xpMultiplierActiveUntil && Date.now() < inventory.xpMultiplierActiveUntil) {
+            const hoursLeft = Math.ceil((inventory.xpMultiplierActiveUntil - Date.now()) / (1000 * 60 * 60));
+            profileMultiplier.innerHTML = `<span style="color: #10b981; font-weight: 800;">Activo (${hoursLeft}h)</span>`;
+            profileMultiplier.parentElement.parentElement.style.borderColor = '#10b981';
+        } else {
+            profileMultiplier.textContent = 'Inactivo';
+            profileMultiplier.parentElement.parentElement.style.borderColor = 'var(--input-border)';
+        }
+    }
 
     let displayName = user.name;
     let displayEmail = user.email;

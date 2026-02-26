@@ -35,23 +35,23 @@ const PRODUCTS = {
         price: 39.99,
         type: 'subscription'
     },
-    'nodes_500': {
-        name: 'Paquete Básico - 500 Nodos',
+    'nodes_250': {
+        name: 'Paquete Básico - 250 Nodos',
         price: 0.99,
         type: 'nodes',
-        amount: 500
+        amount: 250
     },
-    'nodes_2000': {
-        name: 'Paquete Avanzado - 2000 Nodos',
+    'nodes_800': {
+        name: 'Paquete Avanzado - 800 Nodos',
         price: 2.99,
         type: 'nodes',
-        amount: 2000
+        amount: 800
     },
-    'nodes_5000': {
-        name: 'Paquete Experto - 5000 Nodos',
+    'nodes_1500': {
+        name: 'Paquete Experto - 1500 Nodos',
         price: 4.99,
         type: 'nodes',
-        amount: 5000
+        amount: 1500
     }
 };
 
@@ -143,7 +143,7 @@ async function initPayPalPlans() {
     const config = {
         paypalProductId,
         monthlyPlanId: monthlyData.id,
-        annualPlanId:  annualData.id,
+        annualPlanId: annualData.id,
         createdAt: Date.now(),
     };
     await configRef.set(config);
@@ -211,23 +211,23 @@ exports.createCheckoutSession = onCall({ region: 'us-central1' }, async (request
         } else if (provider === 'paypal') {
             if (product.type === 'subscription') {
                 // ── Suscripción recurrente vía PayPal Billing API ─────────────
-                const plans   = await initPayPalPlans();
-                const planId  = productId === 'pro_annual' ? plans.annualPlanId : plans.monthlyPlanId;
+                const plans = await initPayPalPlans();
+                const planId = productId === 'pro_annual' ? plans.annualPlanId : plans.monthlyPlanId;
                 const ppToken = await getPayPalAccessToken();
 
                 const subRes = await fetch('https://api-m.paypal.com/v1/billing/subscriptions', {
                     method: 'POST',
                     headers: { 'Authorization': `Bearer ${ppToken}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        plan_id:   planId,
+                        plan_id: planId,
                         custom_id: `${uid}|${productId}`,
                         subscriber: { email_address: userEmail || '' },
                         application_context: {
-                            return_url:     `${process.env.FRONTEND_URL}/?payment=success`,
-                            cancel_url:     `${process.env.FRONTEND_URL}/?payment=cancel`,
-                            user_action:    'SUBSCRIBE_NOW',
+                            return_url: `${process.env.FRONTEND_URL}/?payment=success`,
+                            cancel_url: `${process.env.FRONTEND_URL}/?payment=cancel`,
+                            user_action: 'SUBSCRIBE_NOW',
                             payment_method: {
-                                payer_selected:  'PAYPAL',
+                                payer_selected: 'PAYPAL',
                                 payee_preferred: 'IMMEDIATE_PAYMENT_REQUIRED',
                             },
                         },
@@ -260,8 +260,8 @@ exports.createCheckoutSession = onCall({ region: 'us-central1' }, async (request
                         },
                     },
                 };
-                const response    = await ordersController.createOrder(orderReq);
-                const order       = response.result;
+                const response = await ordersController.createOrder(orderReq);
+                const order = response.result;
                 const approveLink = order.links.find(link => link.rel === 'approve');
                 if (!approveLink) throw new Error('No se encontró el link de aprobación de PayPal');
                 return { url: approveLink.href, orderId: order.id };
@@ -293,7 +293,7 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
     // Manejar el evento
     if (event.type === 'checkout.session.completed') {
         const session = event.data.object;
-        
+
         // Recuperar metadata
         const uid = session.metadata.uid;
         const type = session.metadata.type;
@@ -301,24 +301,24 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
 
         try {
             const userRef = db.collection('users').doc(uid);
-            
+
             if (type === 'subscription') {
-                const productId  = session.metadata.productId;
-                const isAnnual   = productId === 'pro_annual';
-                const proSince   = Date.now();
+                const productId = session.metadata.productId;
+                const isAnnual = productId === 'pro_annual';
+                const proSince = Date.now();
                 const proExpiresAt = proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
                 await userRef.update({
-                    'user.plan':            'pro',
-                    'user.proSince':        proSince,
-                    'user.proExpiresAt':    proExpiresAt,
-                    'user.productId':       productId || 'pro_annual',
+                    'user.plan': 'pro',
+                    'user.proSince': proSince,
+                    'user.proExpiresAt': proExpiresAt,
+                    'user.productId': productId || 'pro_annual',
                     'user.paymentProvider': 'stripe',
                 });
                 console.log(`⭐ Plan Pro activado para uid: ${uid} vía Stripe (expira: ${new Date(proExpiresAt).toISOString()})`);
             } else if (type === 'nodes') {
                 // Anti-replay: verificar que este session_id no haya sido procesado antes.
                 // Stripe puede reenviar webhooks por reintentos — sin esto se acreditarían nodos dobles.
-                const usedRef  = db.collection('_usedPayments').doc(session.id);
+                const usedRef = db.collection('_usedPayments').doc(session.id);
                 const usedSnap = await usedRef.get();
                 if (!usedSnap.exists) {
                     const batch = db.batch();
@@ -337,7 +337,7 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
     }
 
     // Retornar un 200 para confirmar recepción
-    res.json({received: true});
+    res.json({ received: true });
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -356,10 +356,10 @@ async function getPayPalAccessToken() {
     const response = await fetch(
         'https://api-m.paypal.com/v1/oauth2/token',
         {
-            method:  'POST',
+            method: 'POST',
             headers: {
                 'Authorization': `Basic ${credentials}`,
-                'Content-Type':  'application/x-www-form-urlencoded',
+                'Content-Type': 'application/x-www-form-urlencoded',
             },
             body: 'grant_type=client_credentials',
         }
@@ -390,22 +390,22 @@ async function verifyPayPalWebhookSignature(headers, body) {
     const accessToken = await getPayPalAccessToken();
 
     const verifyPayload = {
-        auth_algo:         headers['paypal-auth-algo'],
-        cert_url:          headers['paypal-cert-url'],
-        transmission_id:   headers['paypal-transmission-id'],
-        transmission_sig:  headers['paypal-transmission-sig'],
+        auth_algo: headers['paypal-auth-algo'],
+        cert_url: headers['paypal-cert-url'],
+        transmission_id: headers['paypal-transmission-id'],
+        transmission_sig: headers['paypal-transmission-sig'],
         transmission_time: headers['paypal-transmission-time'],
-        webhook_id:        webhookId,
-        webhook_event:     body,
+        webhook_id: webhookId,
+        webhook_event: body,
     };
 
     const verifyResponse = await fetch(
         'https://api.paypal.com/v1/notifications/verify-webhook-signature',
         {
-            method:  'POST',
+            method: 'POST',
             headers: {
                 'Authorization': `Bearer ${accessToken}`,
-                'Content-Type':  'application/json',
+                'Content-Type': 'application/json',
             },
             body: JSON.stringify(verifyPayload),
         }
@@ -460,18 +460,18 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
 
         // ── Suscripción activada (primer cobro aprobado) ──────────────────────
         else if (event.event_type === 'BILLING.SUBSCRIPTION.ACTIVATED') {
-            const sub      = event.resource;
+            const sub = event.resource;
             const [uid, productId] = (sub.custom_id || '').split('|');
             if (uid && productId) {
-                const isAnnual     = productId === 'pro_annual';
-                const proSince     = Date.now();
+                const isAnnual = productId === 'pro_annual';
+                const proSince = Date.now();
                 const proExpiresAt = proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
                 await db.collection('users').doc(uid).update({
-                    'user.plan':                 'pro',
-                    'user.proSince':             proSince,
-                    'user.proExpiresAt':         proExpiresAt,
-                    'user.productId':            productId,
-                    'user.paymentProvider':      'paypal',
+                    'user.plan': 'pro',
+                    'user.proSince': proSince,
+                    'user.proExpiresAt': proExpiresAt,
+                    'user.productId': productId,
+                    'user.paymentProvider': 'paypal',
                     'user.paypalSubscriptionId': sub.id,
                 });
                 console.log(`⭐ Suscripción PayPal activada — uid: ${uid}, plan: ${productId}, sub: ${sub.id}, expira: ${new Date(proExpiresAt).toISOString()}`);
@@ -480,7 +480,7 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
 
         // ── Renovación automática (ambos posibles eventos de PayPal) ──────────
         else if (event.event_type === 'PAYMENT.SALE.COMPLETED' ||
-                 event.event_type === 'BILLING.SUBSCRIPTION.PAYMENT.COMPLETED') {
+            event.event_type === 'BILLING.SUBSCRIPTION.PAYMENT.COMPLETED') {
             // PAYMENT.SALE.COMPLETED usa billing_agreement_id
             // BILLING.SUBSCRIPTION.PAYMENT.COMPLETED usa id dentro de billing_info
             const subscriptionId =
@@ -493,13 +493,13 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                     .limit(1)
                     .get();
                 if (!snap.empty) {
-                    const userDoc    = snap.docs[0];
-                    const productId  = userDoc.data().user?.productId || 'pro_monthly';
-                    const isAnnual   = productId === 'pro_annual';
+                    const userDoc = snap.docs[0];
+                    const productId = userDoc.data().user?.productId || 'pro_monthly';
+                    const isAnnual = productId === 'pro_annual';
                     const currentExp = userDoc.data().user?.proExpiresAt || Date.now();
-                    const newExpiry  = Math.max(currentExp, Date.now()) + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
+                    const newExpiry = Math.max(currentExp, Date.now()) + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
                     await userDoc.ref.update({
-                        'user.plan':         'pro',
+                        'user.plan': 'pro',
                         'user.proExpiresAt': newExpiry,
                     });
                     console.log(`🔄 Renovación PayPal — sub: ${subscriptionId}, nuevo vencimiento: ${new Date(newExpiry).toISOString()}`);
@@ -509,7 +509,7 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
 
         // ── Suscripción cancelada / suspendida por PayPal ─────────────────────
         else if (event.event_type === 'BILLING.SUBSCRIPTION.CANCELLED' ||
-                 event.event_type === 'BILLING.SUBSCRIPTION.SUSPENDED') {
+            event.event_type === 'BILLING.SUBSCRIPTION.SUSPENDED') {
             const subscriptionId = event.resource.id;
             const snap = await db.collection('users')
                 .where('user.paypalSubscriptionId', '==', subscriptionId)
@@ -517,11 +517,11 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                 .get();
             if (!snap.empty) {
                 await snap.docs[0].ref.update({
-                    'user.plan':                 'free',
-                    'user.proSince':             null,
-                    'user.proExpiresAt':         null,
-                    'user.productId':            null,
-                    'user.paymentProvider':      null,
+                    'user.plan': 'free',
+                    'user.proSince': null,
+                    'user.proExpiresAt': null,
+                    'user.productId': null,
+                    'user.paymentProvider': null,
                     'user.paypalSubscriptionId': null,
                 });
                 console.log(`❌ ${event.event_type} — sub: ${subscriptionId} → usuario bajado a Free`);

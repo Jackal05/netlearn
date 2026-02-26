@@ -4686,15 +4686,18 @@ select,
     gap: 8px;
 }
 
-.lb-list::-webkit-scrollbar {
+.lb-list::-webkit-scrollbar,
+.achievements-list::-webkit-scrollbar {
     width: 6px;
 }
 
-.lb-list::-webkit-scrollbar-track {
+.lb-list::-webkit-scrollbar-track,
+.achievements-list::-webkit-scrollbar-track {
     background: transparent;
 }
 
-.lb-list::-webkit-scrollbar-thumb {
+.lb-list::-webkit-scrollbar-thumb,
+.achievements-list::-webkit-scrollbar-thumb {
     background: var(--surface-border);
     border-radius: 10px;
 }

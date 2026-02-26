@@ -44,8 +44,8 @@ function showStoreModal() {
                             <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
                         </svg>
                         <div class="store-item-title">Paquete Básico</div>
-                        <div class="store-item-amount">500 Nodos</div>
-                        <button class="store-item-btn" onclick="buyNodes(500, 0.99)">$0.99 USD</button>
+                        <div class="store-item-amount">250 Nodos</div>
+                        <button class="store-item-btn" onclick="buyNodes(250, 0.99)">$0.99 USD</button>
                     </div>
 
                     <!-- Paquete Popular -->
@@ -56,8 +56,8 @@ function showStoreModal() {
                             <circle cx="50" cy="50" r="15" fill="#00D4E8"></circle>
                         </svg>
                         <div class="store-item-title">Paquete Avanzado</div>
-                        <div class="store-item-amount">2,000 Nodos</div>
-                        <button class="store-item-btn" onclick="buyNodes(2000, 2.99)">$2.99 USD</button>
+                        <div class="store-item-amount">800 Nodos</div>
+                        <button class="store-item-btn" onclick="buyNodes(800, 2.99)">$2.99 USD</button>
                     </div>
 
                     <!-- Paquete Experto -->
@@ -69,8 +69,39 @@ function showStoreModal() {
                             <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
                         </svg>
                         <div class="store-item-title">Paquete Experto</div>
-                        <div class="store-item-amount">5,000 Nodos</div>
-                        <button class="store-item-btn" onclick="buyNodes(5000, 4.99)">$4.99 USD</button>
+                        <div class="store-item-amount">1,500 Nodos</div>
+                        <button class="store-item-btn" onclick="buyNodes(1500, 4.99)">$4.99 USD</button>
+                    </div>
+                </div>
+
+                <div class="store-header" style="margin-top: 30px;">
+                    <h2>Bazar de <span style="color: #f59e0b;">Artículos</span></h2>
+                    <p>Usa tus nodos para ventajas exclusivas.</p>
+                </div>
+                
+                <div class="store-grid" style="margin-bottom: 20px;">
+                    <!-- Congelador de Racha -->
+                    <div class="store-item">
+                        <div style="font-size: 40px; color: #3b82f6; text-shadow: 0 0 15px rgba(59, 130, 246, 0.4); margin-bottom: 10px;">
+                            <i class="fas fa-snowflake"></i>
+                        </div>
+                        <div class="store-item-title">Congelador de Racha</div>
+                        <div class="store-item-amount" style="font-size: 13px; font-weight: 500;">Protege tu racha si un día no puedes estudiar.</div>
+                        <button class="store-item-btn" style="background: var(--surface-bg); border: 1px solid var(--input-border); color: var(--text-color);" onclick="buyStoreItem('streak_freeze', 200)">
+                            <span style="color: #00D4E8; font-weight: 800; margin-right: 5px;">200</span> Nodos
+                        </button>
+                    </div>
+
+                    <!-- Multiplicador de XP -->
+                    <div class="store-item">
+                        <div style="font-size: 40px; color: #f59e0b; text-shadow: 0 0 15px rgba(245, 158, 11, 0.4); margin-bottom: 10px;">
+                            <i class="fas fa-bolt"></i>
+                        </div>
+                        <div class="store-item-title">Multiplicador XP (24h)</div>
+                        <div class="store-item-amount" style="font-size: 13px; font-weight: 500;">Gana el doble de puntos de experiencia todo el día.</div>
+                        <button class="store-item-btn" style="background: var(--surface-bg); border: 1px solid var(--input-border); color: var(--text-color);" onclick="buyStoreItem('xp_multiplier', 150)">
+                            <span style="color: #00D4E8; font-weight: 800; margin-right: 5px;">150</span> Nodos
+                        </button>
                     </div>
                 </div>
             </div>
@@ -81,6 +112,40 @@ function showStoreModal() {
         background: 'var(--card-bg)',
         color: 'var(--text-color)',
         customClass: { popup: 'store-popup' }
+    });
+}
+
+function buyStoreItem(itemType, cost) {
+    Swal.fire({
+        title: 'Confirmar compra',
+        text: `¿Quieres adquirir este artículo por ${cost} Nodos?`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, comprar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#3b82f6',
+        cancelButtonColor: '#64748b',
+        customClass: { popup: 'swal-themed' }
+    }).then((result) => {
+        if (result.isConfirmed) {
+            const spend = DB.spendNodes(cost);
+            if (spend.success) {
+                if (itemType === 'streak_freeze') {
+                    DB.addStreakFreeze(1);
+                    showCustomAlert('¡Compra Exitosa!', `Has adquirido un <b>Congelador de Racha</b>.<br><span style="color:#00C8FF;">Nodos restantes: <b>${spend.remaining}</b></span>`, 'success');
+                } else if (itemType === 'xp_multiplier') {
+                    DB.activateXPMultiplier();
+                    showCustomAlert('¡Multiplicador Activo!', `¡Has activado el <b>Multiplicador XP (24h)</b>!<br><span style="color:#00C8FF;">Nodos restantes: <b>${spend.remaining}</b></span>`, 'success');
+                }
+
+                // Actualizar interfaz para reflejar los nuevos cambios
+                updateStatsDisplay();
+                if (typeof updateProfileStats === 'function') updateProfileStats();
+
+            } else {
+                showCustomAlert('Nodos insuficientes', `No tienes suficientes Nodos. Te faltan <b>${cost - spend.remaining} Nodos</b>.`, 'error');
+            }
+        }
     });
 }
 
@@ -141,9 +206,9 @@ async function processNodesPayment(amount) {
     const paymentMethod = document.querySelector('input[name="payment-nodes"]:checked')?.value || 'paypal';
 
     let productId;
-    if (amount === 500) productId = 'nodes_500';
-    else if (amount === 2000) productId = 'nodes_2000';
-    else if (amount === 5000) productId = 'nodes_5000';
+    if (amount === 250) productId = 'nodes_250';
+    else if (amount === 800) productId = 'nodes_800';
+    else if (amount === 1500) productId = 'nodes_1500';
     else { showCustomAlert('Error', 'Paquete de nodos no válido.', 'error'); return; }
 
     Swal.fire({
@@ -342,7 +407,6 @@ function activatePro() {
         width: '550px',
         padding: '0',
         background: 'transparent',
-        backdrop: false,
         didOpen: () => {
             const radios = document.querySelectorAll('input[name="payment"]');
             const promoContainer = document.getElementById('promo-container');
@@ -380,6 +444,8 @@ async function processPayment() {
 
             if (result.data?.success) {
                 DB.data.user.plan = 'pro';
+                DB.data.user.proSince = Date.now();
+                DB.save();
                 updateStatsDisplay();
                 updateProfileStats();
                 renderLessonList();
@@ -531,6 +597,7 @@ function confirmCancelSubscription() {
                 DB.data.user.productId = null;
                 DB.data.user.paymentProvider = null;
                 DB.data.user.paypalSubscriptionId = null;
+                DB.save();
 
                 updateStatsDisplay();
                 updateProfileStats();

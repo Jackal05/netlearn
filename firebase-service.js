@@ -47,7 +47,12 @@ const DEFAULT_DATA = {
     progress: {
         completedLessons: [],
         placementUnlockedLessons: [], // Lecciones desbloqueadas por el placement test (no completadas por el usuario)
-        unlockedModules: [0]
+        unlockedModules: [0],
+        claimedAchievements: [] // IDs de logros ya reclamados
+    },
+    inventory: {
+        streakFreezes: 0,
+        xpMultiplierActiveUntil: null
     },
     meta: {
         version: SCHEMA_VERSION
@@ -170,7 +175,7 @@ class FirebaseDB {
                     // Solo restaurar stats y progress del backup; los campos de
                     // identidad (name, email, plan, etc.) no se tocan para evitar
                     // que null en el backup rompa las Firestore Rules en el siguiente write.
-                    if (backupData.stats)    this.data.stats    = { ...this.data.stats,    ...backupData.stats };
+                    if (backupData.stats) this.data.stats = { ...this.data.stats, ...backupData.stats };
                     if (backupData.progress) this.data.progress = { ...this.data.progress, ...backupData.progress };
                     this.syncOfflineLives();
                 }
@@ -370,8 +375,10 @@ class FirebaseDB {
                 // 2. El siguiente forceSave() borrara el campo de Firestore (set+merge
                 //    reemplaza el mapa "progress" completo, no hace deep-merge).
                 placementUnlockedLessons: remote.progress?.placementUnlockedLessons ?? [],
-                unlockedModules: remote.progress?.unlockedModules ?? [0]
+                unlockedModules: remote.progress?.unlockedModules ?? [0],
+                claimedAchievements: remote.progress?.claimedAchievements ?? []
             },
+            inventory: { ...DEFAULT_DATA.inventory, ...(remote.inventory || {}) },
             meta: { ...DEFAULT_DATA.meta, ...(remote.meta || {}) }
         };
     }
@@ -649,9 +656,18 @@ class FirebaseDB {
     }
 
     addPoints(amount) {
-        this.data.stats.points += amount;
+        if (!this.data.inventory) {
+            this.data.inventory = { streakFreezes: 0, xpMultiplierActiveUntil: null };
+        }
+
+        let finalAmount = amount;
+        if (this.data.inventory.xpMultiplierActiveUntil && Date.now() < this.data.inventory.xpMultiplierActiveUntil) {
+            finalAmount *= 2; // Aplicar multiplicador x2
+        }
+
+        this.data.stats.points += finalAmount;
         this._scheduleSave();
-        return this.data.stats.points;
+        return { total: this.data.stats.points, added: finalAmount };
     }
 
     addNodes(amount) {
@@ -669,6 +685,35 @@ class FirebaseDB {
         this.data.stats.nodes -= amount;
         this._scheduleSave();
         return { success: true, remaining: this.data.stats.nodes };
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    //  INVENTORY
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    getInventory() {
+        if (!this.data.inventory) {
+            this.data.inventory = { streakFreezes: 0, xpMultiplierActiveUntil: null };
+        }
+        return this.data.inventory;
+    }
+
+    addStreakFreeze(amount = 1) {
+        if (!this.data.inventory) this.data.inventory = { streakFreezes: 0, xpMultiplierActiveUntil: null };
+        if (this.data.inventory.streakFreezes === undefined) this.data.inventory.streakFreezes = 0;
+
+        this.data.inventory.streakFreezes += amount;
+        this._scheduleSave();
+        return this.data.inventory.streakFreezes;
+    }
+
+    activateXPMultiplier() {
+        if (!this.data.inventory) this.data.inventory = { streakFreezes: 0, xpMultiplierActiveUntil: null };
+
+        // Activar por 24 horas (86400000 ms)
+        this.data.inventory.xpMultiplierActiveUntil = Date.now() + (24 * 60 * 60 * 1000);
+        this._scheduleSave();
+        return this.data.inventory.xpMultiplierActiveUntil;
     }
 
     /**
@@ -799,6 +844,28 @@ class FirebaseDB {
     isLessonPlacementUnlocked(lessonId) {
         if (!this.data.progress.placementUnlockedLessons) return false;
         return this.data.progress.placementUnlockedLessons.includes(lessonId);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    //  LOGROS (ACHIEVEMENTS)
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    getClaimedAchievements() {
+        if (!this.data.progress.claimedAchievements) {
+            this.data.progress.claimedAchievements = [];
+        }
+        return this.data.progress.claimedAchievements;
+    }
+
+    claimAchievement(id, rewardNodes) {
+        const claimed = this.getClaimedAchievements();
+        if (!claimed.includes(id)) {
+            claimed.push(id);
+            this.data.stats.nodes = (this.data.stats.nodes || 0) + rewardNodes;
+            this._scheduleSave();
+            return true;
+        }
+        return false;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

@@ -29,33 +29,37 @@ const db = admin.firestore();
 const SCHEMA_VERSION = 1;
 
 function defaultData(name, email) {
-    return {
-        user: {
-            name: name || null,
-            email: email || null,
-            joinedDate: Date.now(),
-            lastLogin: Date.now(),
-            hasTakenPlacementTest: false,
-            plan: 'free',
-            nameChanges: 0   // Contador de cambios de nombre (1 gratis, luego 1000 nodos c/u)
-        },
-        stats: {
-            points: 0,
-            nodes: 500,
-            streak: 0,
-            lives: 5,
-            nextLifeRegen: null,
-            lastLoginDate: null
-        },
-        progress: {
-            completedLessons: [],
-            placementUnlockedLessons: [],
-            unlockedModules: [0]
-        },
-        meta: {
-            version: SCHEMA_VERSION
-        }
-    };
+  return {
+    user: {
+      name: name || null,
+      email: email || null,
+      joinedDate: Date.now(),
+      lastLogin: Date.now(),
+      hasTakenPlacementTest: false,
+      plan: 'free',
+      nameChanges: 0   // Contador de cambios de nombre (1 gratis, luego 1000 nodos c/u)
+    },
+    stats: {
+      points: 0,
+      nodes: 500,
+      streak: 0,
+      lives: 5,
+      nextLifeRegen: null,
+      lastLoginDate: null
+    },
+    progress: {
+      completedLessons: [],
+      placementUnlockedLessons: [],
+      unlockedModules: [0]
+    },
+    inventory: {
+      streakFreezes: 0,
+      xpMultiplierActiveUntil: null
+    },
+    meta: {
+      version: SCHEMA_VERSION
+    }
+  };
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -67,74 +71,74 @@ function defaultData(name, email) {
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.onUserCreated = auth.user().onCreate(async (user) => {
-    const { uid, email, displayName } = user;
+  const { uid, email, displayName } = user;
 
-    // Derivar nombre base a partir del displayName o del prefijo del email
-    let baseName = displayName || (email ? email.split('@')[0] : `usuario_${uid.slice(0, 6)}`);
-    // Normalizar: convertir a minúsculas, reemplazar caracteres inválidos
-    baseName = baseName.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 28);
+  // Derivar nombre base a partir del displayName o del prefijo del email
+  let baseName = displayName || (email ? email.split('@')[0] : `usuario_${uid.slice(0, 6)}`);
+  // Normalizar: convertir a minúsculas, reemplazar caracteres inválidos
+  baseName = baseName.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 28);
 
-    // ── Reservar nombre atómicamente ────────────────────────────────────────
-    // La colección `usernames` usa el nombre de usuario como ID de documento.
-    // Firestore garantiza que dos escrituras simultáneas con el mismo ID
-    // solo pueden tener éxito una vez → eliminación total de la race condition.
-    //
-    // Si el nombre base ya está tomado, añadimos un sufijo numérico y reintentamos
-    // hasta MAX_ATTEMPTS veces.
-    const MAX_ATTEMPTS = 5;
-    let finalName = null;
+  // ── Reservar nombre atómicamente ────────────────────────────────────────
+  // La colección `usernames` usa el nombre de usuario como ID de documento.
+  // Firestore garantiza que dos escrituras simultáneas con el mismo ID
+  // solo pueden tener éxito una vez → eliminación total de la race condition.
+  //
+  // Si el nombre base ya está tomado, añadimos un sufijo numérico y reintentamos
+  // hasta MAX_ATTEMPTS veces.
+  const MAX_ATTEMPTS = 5;
+  let finalName = null;
 
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const candidate = attempt === 0
-            ? baseName
-            : `${baseName}_${Math.floor(Math.random() * 9000) + 1000}`;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const candidate = attempt === 0
+      ? baseName
+      : `${baseName}_${Math.floor(Math.random() * 9000) + 1000}`;
 
-        const usernameRef = db.collection('usernames').doc(candidate);
-        const userRef = db.collection('users').doc(uid);
-        const data = defaultData(candidate, email);
+    const usernameRef = db.collection('usernames').doc(candidate);
+    const userRef = db.collection('users').doc(uid);
+    const data = defaultData(candidate, email);
 
-        try {
-            await db.runTransaction(async (tx) => {
-                const usernameSnap = await tx.get(usernameRef);
-                const userSnap = await tx.get(userRef);
+    try {
+      await db.runTransaction(async (tx) => {
+        const usernameSnap = await tx.get(usernameRef);
+        const userSnap = await tx.get(userRef);
 
-                if (!usernameSnap.exists) {
-                    // Reservar el nombre y crear el documento de usuario
-                    // en una sola operación atómica
-                    tx.create(usernameRef, { uid, reservedAt: Date.now() });
+        if (!usernameSnap.exists) {
+          // Reservar el nombre y crear el documento de usuario
+          // en una sola operación atómica
+          tx.create(usernameRef, { uid, reservedAt: Date.now() });
 
-                    if (!userSnap.exists) {
-                        tx.create(userRef, data);
-                    } else {
-                        // Documento ya existe (ej. creado por el cliente antes):
-                        // solo actualizar el nombre si no estaba confirmado
-                        tx.update(userRef, { 'user.name': candidate });
-                    }
-                } else {
-                    // Nombre ocupado: lanzar error para que el bucle reintente
-                    throw Object.assign(new Error('USERNAME_TAKEN'), { code: 'USERNAME_TAKEN' });
-                }
-            });
-
-            // Transacción exitosa
-            finalName = candidate;
-            break;
-
-        } catch (e) {
-            if (e.code !== 'USERNAME_TAKEN') {
-                // Error inesperado de Firestore
-                console.error(`❌ Error en transacción para ${uid} (intento ${attempt + 1}):`, e);
-                break;
-            }
-            // Si es USERNAME_TAKEN, continúa al siguiente intento
+          if (!userSnap.exists) {
+            tx.create(userRef, data);
+          } else {
+            // Documento ya existe (ej. creado por el cliente antes):
+            // solo actualizar el nombre si no estaba confirmado
+            tx.update(userRef, { 'user.name': candidate });
+          }
+        } else {
+          // Nombre ocupado: lanzar error para que el bucle reintente
+          throw Object.assign(new Error('USERNAME_TAKEN'), { code: 'USERNAME_TAKEN' });
         }
-    }
+      });
 
-    if (finalName) {
-        console.log(`✅ Doc Firestore creado para: ${email} (${uid}) con nombre '${finalName}'`);
-    } else {
-        console.error(`❌ No se pudo reservar un nombre único para ${uid} tras ${MAX_ATTEMPTS} intentos.`);
+      // Transacción exitosa
+      finalName = candidate;
+      break;
+
+    } catch (e) {
+      if (e.code !== 'USERNAME_TAKEN') {
+        // Error inesperado de Firestore
+        console.error(`❌ Error en transacción para ${uid} (intento ${attempt + 1}):`, e);
+        break;
+      }
+      // Si es USERNAME_TAKEN, continúa al siguiente intento
     }
+  }
+
+  if (finalName) {
+    console.log(`✅ Doc Firestore creado para: ${email} (${uid}) con nombre '${finalName}'`);
+  } else {
+    console.error(`❌ No se pudo reservar un nombre único para ${uid} tras ${MAX_ATTEMPTS} intentos.`);
+  }
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -144,26 +148,26 @@ exports.onUserCreated = auth.user().onCreate(async (user) => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.onUserDeleted = auth.user().onDelete(async (user) => {
-    const { uid, email } = user;
+  const { uid, email } = user;
 
-    try {
-        // Obtener el nombre de usuario antes de borrar el documento,
-        // para poder liberar también la entrada en la colección 'usernames'
-        const userRef = db.collection('users').doc(uid);
-        const userSnap = await userRef.get();
-        const username = userSnap.exists ? userSnap.data()?.user?.name : null;
+  try {
+    // Obtener el nombre de usuario antes de borrar el documento,
+    // para poder liberar también la entrada en la colección 'usernames'
+    const userRef = db.collection('users').doc(uid);
+    const userSnap = await userRef.get();
+    const username = userSnap.exists ? userSnap.data()?.user?.name : null;
 
-        const ops = [userRef.delete()];
-        if (username) {
-            ops.push(db.collection('usernames').doc(username).delete());
-        }
-
-        await Promise.all(ops);
-        console.log(`🗑️  Docs Firestore eliminados para: ${email} (${uid})${username ? ` — nombre liberado: '${username}'` : ''
-            }`);
-    } catch (e) {
-        console.error(`❌ Error al eliminar docs para ${uid}:`, e);
+    const ops = [userRef.delete()];
+    if (username) {
+      ops.push(db.collection('usernames').doc(username).delete());
     }
+
+    await Promise.all(ops);
+    console.log(`🗑️  Docs Firestore eliminados para: ${email} (${uid})${username ? ` — nombre liberado: '${username}'` : ''
+      }`);
+  } catch (e) {
+    console.error(`❌ Error al eliminar docs para ${uid}:`, e);
+  }
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -182,78 +186,78 @@ exports.onUserDeleted = auth.user().onDelete(async (user) => {
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    // El usuario debe estar autenticado
-    if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'Debes iniciar sesión para actualizar tu plan.');
+  // El usuario debe estar autenticado
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para actualizar tu plan.');
+  }
+
+  const uid = request.auth.uid;
+  const paymentToken = request.data?.paymentToken;
+
+  if (!paymentToken) {
+    throw new HttpsError('invalid-argument', 'Se requiere un token de pago.');
+  }
+
+  // ── VALIDAR PAGO CON STRIPE ──────────────────────────────────────────
+  // paymentToken debe ser el ID de un PaymentIntent de Stripe (pi_...)
+  if (!process.env.STRIPE_SECRET_KEY) {
+    console.error('STRIPE_SECRET_KEY no configurada en variables de entorno.');
+    throw new HttpsError('internal', 'El sistema de pagos no está configurado correctamente.');
+  }
+
+  let paymentIntent;
+  try {
+    paymentIntent = await stripe.paymentIntents.retrieve(paymentToken);
+  } catch (stripeErr) {
+    console.error('Error al verificar PaymentIntent con Stripe:', stripeErr.message);
+    throw new HttpsError('invalid-argument', 'Token de pago inválido o no encontrado.');
+  }
+
+  if (paymentIntent.status !== 'succeeded') {
+    throw new HttpsError('failed-precondition', `El pago no fue completado (estado: ${paymentIntent.status}).`);
+  }
+
+  // ── PROTECCIÓN CONTRA REPLAY ATTACKS ─────────────────────────────────
+  // Verificar que este PaymentIntent no haya sido canjeado por otra cuenta
+  const usedRef = db.collection('_usedPayments').doc(paymentToken);
+  const usedSnap = await usedRef.get();
+  if (usedSnap.exists) {
+    throw new HttpsError('already-exists', 'Este pago ya fue aplicado previamente.');
+  }
+  // ─────────────────────────────────────────────────────────────────────
+
+  try {
+    const userRef = db.collection('users').doc(uid);
+    const snap = await userRef.get();
+
+    if (!snap.exists) {
+      throw new HttpsError('not-found', 'Usuario no encontrado en la base de datos.');
     }
 
-    const uid = request.auth.uid;
-    const paymentToken = request.data?.paymentToken;
-
-    if (!paymentToken) {
-        throw new HttpsError('invalid-argument', 'Se requiere un token de pago.');
+    if (snap.data().user?.plan === 'pro') {
+      return { success: true, alreadyPro: true, message: 'El usuario ya tiene plan Pro.' };
     }
 
-    // ── VALIDAR PAGO CON STRIPE ──────────────────────────────────────────
-    // paymentToken debe ser el ID de un PaymentIntent de Stripe (pi_...)
-    if (!process.env.STRIPE_SECRET_KEY) {
-        console.error('STRIPE_SECRET_KEY no configurada en variables de entorno.');
-        throw new HttpsError('internal', 'El sistema de pagos no está configurado correctamente.');
-    }
+    // Marcar el PaymentIntent como usado (batch atómico)
+    const batch = db.batch();
+    batch.update(userRef, {
+      'user.plan': 'pro',
+      'user.proSince': Date.now()
+    });
+    batch.set(usedRef, {
+      uid: uid,
+      redeemedAt: Date.now()
+    });
+    await batch.commit();
 
-    let paymentIntent;
-    try {
-        paymentIntent = await stripe.paymentIntents.retrieve(paymentToken);
-    } catch (stripeErr) {
-        console.error('Error al verificar PaymentIntent con Stripe:', stripeErr.message);
-        throw new HttpsError('invalid-argument', 'Token de pago inválido o no encontrado.');
-    }
+    console.log(`⭐ Plan Pro activado para uid: ${uid}`);
+    return { success: true, alreadyPro: false, message: '¡Plan Pro activado correctamente!' };
 
-    if (paymentIntent.status !== 'succeeded') {
-        throw new HttpsError('failed-precondition', `El pago no fue completado (estado: ${paymentIntent.status}).`);
-    }
-
-    // ── PROTECCIÓN CONTRA REPLAY ATTACKS ─────────────────────────────────
-    // Verificar que este PaymentIntent no haya sido canjeado por otra cuenta
-    const usedRef = db.collection('_usedPayments').doc(paymentToken);
-    const usedSnap = await usedRef.get();
-    if (usedSnap.exists) {
-        throw new HttpsError('already-exists', 'Este pago ya fue aplicado previamente.');
-    }
-    // ─────────────────────────────────────────────────────────────────────
-
-    try {
-        const userRef = db.collection('users').doc(uid);
-        const snap = await userRef.get();
-
-        if (!snap.exists) {
-            throw new HttpsError('not-found', 'Usuario no encontrado en la base de datos.');
-        }
-
-        if (snap.data().user?.plan === 'pro') {
-            return { success: true, alreadyPro: true, message: 'El usuario ya tiene plan Pro.' };
-        }
-
-        // Marcar el PaymentIntent como usado (batch atómico)
-        const batch = db.batch();
-        batch.update(userRef, {
-            'user.plan': 'pro',
-            'user.proSince': Date.now()
-        });
-        batch.set(usedRef, {
-            uid: uid,
-            redeemedAt: Date.now()
-        });
-        await batch.commit();
-
-        console.log(`⭐ Plan Pro activado para uid: ${uid}`);
-        return { success: true, alreadyPro: false, message: '¡Plan Pro activado correctamente!' };
-
-    } catch (e) {
-        if (e instanceof HttpsError) throw e;
-        console.error('Error al actualizar plan:', e);
-        throw new HttpsError('internal', 'Error interno al procesar la actualización de plan.');
-    }
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    console.error('Error al actualizar plan:', e);
+    throw new HttpsError('internal', 'Error interno al procesar la actualización de plan.');
+  }
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -266,68 +270,86 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.syncStreak = onCall({ region: 'us-central1', cors: true }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
+  }
+
+  const uid = request.auth.uid;
+
+  try {
+    const userRef = db.collection('users').doc(uid);
+    const snap = await userRef.get();
+
+    if (!snap.exists) {
+      throw new HttpsError('not-found', 'Usuario no encontrado.');
     }
 
-    const uid = request.auth.uid;
+    const data = snap.data();
+    const stats = data.stats || {};
+    const inventory = data.inventory || { streakFreezes: 0, xpMultiplierActiveUntil: null };
+    const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD (UTC)
+    const lastLogin = stats.lastLoginDate || null;
 
-    try {
-        const userRef = db.collection('users').doc(uid);
-        const snap = await userRef.get();
+    // Si ya se sincronizó hoy, devolver sin cambios
+    if (lastLogin === today) {
+      return {
+        success: true,
+        changed: false,
+        streak: stats.streak || 0,
+        lastLogin: today
+      };
+    }
 
-        if (!snap.exists) {
-            throw new HttpsError('not-found', 'Usuario no encontrado.');
-        }
+    let newStreak;
+    let consumedFreeze = false;
 
-        const data = snap.data();
-        const stats = data.stats || {};
-        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD (UTC)
-        const lastLogin = stats.lastLoginDate || null;
+    if (!lastLogin) {
+      // Primera vez
+      newStreak = 1;
+    } else {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayStr = yesterday.toISOString().split('T')[0];
 
-        // Si ya se sincronizó hoy, devolver sin cambios
-        if (lastLogin === today) {
-            return {
-                success: true,
-                changed: false,
-                streak: stats.streak || 0,
-                lastLogin: today
-            };
-        }
-
-        let newStreak;
-
-        if (!lastLogin) {
-            // Primera vez
-            newStreak = 1;
+      if (lastLogin === yesterdayStr) {
+        newStreak = (stats.streak || 0) + 1; // Consecutivo → sumar
+      } else {
+        // Se saltó al menos un día
+        if (inventory.streakFreezes > 0 && (stats.streak || 0) > 0) {
+          // Consumir un congelador
+          inventory.streakFreezes -= 1;
+          newStreak = (stats.streak || 0) + 1; // Continúa la racha anterior más hoy
+          consumedFreeze = true;
         } else {
-            const yesterday = new Date();
-            yesterday.setDate(yesterday.getDate() - 1);
-            const yesterdayStr = yesterday.toISOString().split('T')[0];
-
-            newStreak = (lastLogin === yesterdayStr)
-                ? (stats.streak || 0) + 1   // Consecutivo → sumar
-                : 1;                         // Se saltó un día → resetear
+          newStreak = 1; // Resetear
         }
-
-        await userRef.update({
-            'stats.streak': newStreak,
-            'stats.lastLoginDate': today
-        });
-
-        console.log(`📅 Racha actualizada uid ${uid}: ${newStreak} días (antes: ${stats.streak})`);
-        return {
-            success: true,
-            changed: true,
-            streak: newStreak,
-            lastLogin: today
-        };
-
-    } catch (e) {
-        if (e instanceof HttpsError) throw e;
-        console.error('Error en syncStreak:', e);
-        throw new HttpsError('internal', 'Error al sincronizar la racha.');
+      }
     }
+
+    const updates = {
+      'stats.streak': newStreak,
+      'stats.lastLoginDate': today
+    };
+    if (consumedFreeze) {
+      updates['inventory.streakFreezes'] = inventory.streakFreezes;
+    }
+
+    await userRef.update(updates);
+
+    console.log(`📅 Racha actualizada uid ${uid}: ${newStreak} días (antes: ${stats.streak}). Freeze used: ${consumedFreeze}`);
+    return {
+      success: true,
+      changed: true,
+      streak: newStreak,
+      lastLogin: today,
+      freezeUsed: consumedFreeze
+    };
+
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    console.error('Error en syncStreak:', e);
+    throw new HttpsError('internal', 'Error al sincronizar la racha.');
+  }
 });
 
 // Patrón permitido para nombres de usuario: letras, números, guion bajo y guion.
@@ -347,33 +369,33 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,30}$/;
 // ═════════════════════════════════════════════════════════════════════════════
 
 async function assertRateLimit(key, maxRequests, windowSeconds) {
-    const ref = db.collection('_rateLimits').doc(key);
-    const now = Date.now();
-    const windowMs = windowSeconds * 1000;
-    const ttl = now + windowMs;
+  const ref = db.collection('_rateLimits').doc(key);
+  const now = Date.now();
+  const windowMs = windowSeconds * 1000;
+  const ttl = now + windowMs;
 
-    const allowed = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(ref);
+  const allowed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
 
-        if (!snap.exists || now - snap.data().windowStart > windowMs) {
-            // Primera petición o ventana expirada → reiniciar contador
-            tx.set(ref, { count: 1, windowStart: now, ttl });
-            return true;
-        }
-
-        const { count } = snap.data();
-        if (count >= maxRequests) return false;
-
-        tx.update(ref, { count: count + 1 });
-        return true;
-    });
-
-    if (!allowed) {
-        throw new HttpsError(
-            'resource-exhausted',
-            `Demasiados intentos. Espera ${Math.ceil(windowSeconds / 60)} minuto(s) y vuelve a intentarlo.`
-        );
+    if (!snap.exists || now - snap.data().windowStart > windowMs) {
+      // Primera petición o ventana expirada → reiniciar contador
+      tx.set(ref, { count: 1, windowStart: now, ttl });
+      return true;
     }
+
+    const { count } = snap.data();
+    if (count >= maxRequests) return false;
+
+    tx.update(ref, { count: count + 1 });
+    return true;
+  });
+
+  if (!allowed) {
+    throw new HttpsError(
+      'resource-exhausted',
+      `Demasiados intentos. Espera ${Math.ceil(windowSeconds / 60)} minuto(s) y vuelve a intentarlo.`
+    );
+  }
 }
 
 //  Callable: verifica si un nombre de usuario ya está en uso.
@@ -382,30 +404,30 @@ async function assertRateLimit(key, maxRequests, windowSeconds) {
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.checkUsernameAvailability = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    const raw = request.data?.username;
+  const raw = request.data?.username;
 
-    // Normalizar a minúsculas — los nombres se almacenan en lowercase
-    // Esto hace la verificación case-insensitive: "Bryan" == "bryan"
-    const username = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  // Normalizar a minúsculas — los nombres se almacenan en lowercase
+  // Esto hace la verificación case-insensitive: "Bryan" == "bryan"
+  const username = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
 
-    // Validación estricta de formato
-    if (!username || !USERNAME_REGEX.test(username)) {
-        throw new HttpsError(
-            'invalid-argument',
-            'Nombre de usuario inválido. Solo letras, números, _ y - (3-30 carácteres).'
-        );
-    }
+  // Validación estricta de formato
+  if (!username || !USERNAME_REGEX.test(username)) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Nombre de usuario inválido. Solo letras, números, _ y - (3-30 carácteres).'
+    );
+  }
 
-    // Rate limit: máx. 20 consultas del mismo nombre por minuto
-    await assertRateLimit(`checkUsername:${username}`, 20, 60);
+  // Rate limit: máx. 20 consultas del mismo nombre por minuto
+  await assertRateLimit(`checkUsername:${username}`, 20, 60);
 
-    try {
-        const snap = await db.collection('usernames').doc(username).get();
-        return { available: !snap.exists };
-    } catch (e) {
-        console.error('Error al verificar disponibilidad de nombre:', e);
-        throw new HttpsError('internal', 'Error interno al verificar nombre.');
-    }
+  try {
+    const snap = await db.collection('usernames').doc(username).get();
+    return { available: !snap.exists };
+  } catch (e) {
+    console.error('Error al verificar disponibilidad de nombre:', e);
+    throw new HttpsError('internal', 'Error interno al verificar nombre.');
+  }
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -418,29 +440,29 @@ exports.checkUsernameAvailability = onCall({ region: 'us-central1', cors: ['http
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 exports.checkEmailAvailability = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    const email = typeof request.data?.email === 'string'
-        ? request.data.email.trim().toLowerCase()
-        : '';
+  const email = typeof request.data?.email === 'string'
+    ? request.data.email.trim().toLowerCase()
+    : '';
 
-    if (!email || !EMAIL_REGEX.test(email)) {
-        throw new HttpsError('invalid-argument', 'Correo electrónico inválido.');
+  if (!email || !EMAIL_REGEX.test(email)) {
+    throw new HttpsError('invalid-argument', 'Correo electrónico inválido.');
+  }
+
+  // Rate limit: máx. 10 consultas del mismo correo por minuto
+  await assertRateLimit(`checkEmail:${email}`, 10, 60);
+
+  try {
+    await admin.auth().getUserByEmail(email);
+    // Si no lanza error, el email ya está registrado
+    return { available: false };
+  } catch (e) {
+    if (e.code === 'auth/user-not-found') {
+      return { available: true };
     }
-
-    // Rate limit: máx. 10 consultas del mismo correo por minuto
-    await assertRateLimit(`checkEmail:${email}`, 10, 60);
-
-    try {
-        await admin.auth().getUserByEmail(email);
-        // Si no lanza error, el email ya está registrado
-        return { available: false };
-    } catch (e) {
-        if (e.code === 'auth/user-not-found') {
-            return { available: true };
-        }
-        // Cualquier otro error de Firebase Auth
-        console.error('Error verificando disponibilidad de email:', e);
-        throw new HttpsError('internal', 'Error interno al verificar el correo.');
-    }
+    // Cualquier otro error de Firebase Auth
+    console.error('Error verificando disponibilidad de email:', e);
+    throw new HttpsError('internal', 'Error interno al verificar el correo.');
+  }
 });
 
 
@@ -464,100 +486,100 @@ exports.checkEmailAvailability = onCall({ region: 'us-central1', cors: ['https:/
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'Debes iniciar sesión para reclamar un nombre.');
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para reclamar un nombre.');
+  }
+  const uid = request.auth.uid;
+  const username = request.data?.username?.trim().toLowerCase();
+
+  if (!username || !USERNAME_REGEX.test(username)) {
+    throw new HttpsError(
+      'invalid-argument',
+      'Nombre inválido. Solo letras, números, _ y - (3-30 caracteres).'
+    );
+  }
+
+  // Rate limit: máx. 10 cambios de nombre por hora por UID
+  await assertRateLimit(`claimUsername:${uid}`, 10, 3600);
+
+  // ── Esperar a que onUserCreated termine (puede haber latencia de triggers) ─
+  const userRef = db.collection('users').doc(uid);
+  const MAX_WAIT = 6;
+  let userSnap;
+  for (let i = 0; i < MAX_WAIT; i++) {
+    userSnap = await userRef.get();
+    if (userSnap.exists) break;
+    if (i < MAX_WAIT - 1) {
+      await new Promise(r => setTimeout(r, 800 * (i + 1))); // 800, 1600, 2400…
     }
-    const uid = request.auth.uid;
-    const username = request.data?.username?.trim().toLowerCase();
+  }
 
-    if (!username || !USERNAME_REGEX.test(username)) {
-        throw new HttpsError(
-            'invalid-argument',
-            'Nombre inválido. Solo letras, números, _ y - (3-30 caracteres).'
-        );
+  if (!userSnap || !userSnap.exists) {
+    throw new HttpsError('not-found', 'Perfil de usuario no disponible. Intenta de nuevo en unos segundos.');
+  }
+
+  const userData = userSnap.data();
+  const currentName = userData?.user?.name || null;
+  const nameChanges = userData?.user?.nameChanges ?? 0;
+  const desiredRef = db.collection('usernames').doc(username);
+  const oldUsernameRef = currentName ? db.collection('usernames').doc(currentName) : null;
+
+  // Si ya tiene este nombre, no hay nada que hacer
+  if (currentName === username) {
+    return { success: true, nodesCost: 0 };
+  }
+
+  // ── Control de costo por cambio de nombre ────────────────────────────────
+  const FREE_CHANGES = 1;
+  const NODE_COST = 1000;
+  const requiresPayment = nameChanges >= FREE_CHANGES;
+
+  if (requiresPayment) {
+    const currentNodes = userData?.stats?.nodes ?? 0;
+    if (currentNodes < NODE_COST) {
+      throw new HttpsError(
+        'failed-precondition',
+        `Necesitas ${NODE_COST} nodos para cambiar tu nombre. Tienes ${currentNodes}.`
+      );
     }
+  }
+  // ─────────────────────────────────────────────────────────────────────────
 
-    // Rate limit: máx. 10 cambios de nombre por hora por UID
-    await assertRateLimit(`claimUsername:${uid}`, 10, 3600);
+  try {
+    await db.runTransaction(async (tx) => {
+      const desiredSnap = await tx.get(desiredRef);
 
-    // ── Esperar a que onUserCreated termine (puede haber latencia de triggers) ─
-    const userRef = db.collection('users').doc(uid);
-    const MAX_WAIT = 6;
-    let userSnap;
-    for (let i = 0; i < MAX_WAIT; i++) {
-        userSnap = await userRef.get();
-        if (userSnap.exists) break;
-        if (i < MAX_WAIT - 1) {
-            await new Promise(r => setTimeout(r, 800 * (i + 1))); // 800, 1600, 2400…
-        }
-    }
+      // Solo bloqueamos si existe Y le pertenece a otro usuario
+      if (desiredSnap.exists && desiredSnap.data()?.uid !== uid) {
+        throw new HttpsError('already-exists', 'Este nombre de usuario ya está en uso.');
+      }
 
-    if (!userSnap || !userSnap.exists) {
-        throw new HttpsError('not-found', 'Perfil de usuario no disponible. Intenta de nuevo en unos segundos.');
-    }
+      // Reservar el nombre deseado
+      tx.set(desiredRef, { uid, reservedAt: Date.now() });
 
-    const userData = userSnap.data();
-    const currentName = userData?.user?.name || null;
-    const nameChanges = userData?.user?.nameChanges ?? 0;
-    const desiredRef = db.collection('usernames').doc(username);
-    const oldUsernameRef = currentName ? db.collection('usernames').doc(currentName) : null;
+      // Actualizar nombre, incrementar contador y descontar nodos si aplica
+      const userUpdate = {
+        'user.name': username,
+        'user.nameChanges': admin.firestore.FieldValue.increment(1)
+      };
+      if (requiresPayment) {
+        userUpdate['stats.nodes'] = admin.firestore.FieldValue.increment(-NODE_COST);
+      }
+      tx.update(userRef, userUpdate);
 
-    // Si ya tiene este nombre, no hay nada que hacer
-    if (currentName === username) {
-        return { success: true, nodesCost: 0 };
-    }
+      // Liberar la reserva del nombre anterior (si era diferente)
+      if (oldUsernameRef && currentName !== username) {
+        tx.delete(oldUsernameRef);
+      }
+    });
 
-    // ── Control de costo por cambio de nombre ────────────────────────────────
-    const FREE_CHANGES = 1;
-    const NODE_COST = 1000;
-    const requiresPayment = nameChanges >= FREE_CHANGES;
+    return { success: true, nodesCost: requiresPayment ? NODE_COST : 0 };
 
-    if (requiresPayment) {
-        const currentNodes = userData?.stats?.nodes ?? 0;
-        if (currentNodes < NODE_COST) {
-            throw new HttpsError(
-                'failed-precondition',
-                `Necesitas ${NODE_COST} nodos para cambiar tu nombre. Tienes ${currentNodes}.`
-            );
-        }
-    }
-    // ─────────────────────────────────────────────────────────────────────────
-
-    try {
-        await db.runTransaction(async (tx) => {
-            const desiredSnap = await tx.get(desiredRef);
-
-            // Solo bloqueamos si existe Y le pertenece a otro usuario
-            if (desiredSnap.exists && desiredSnap.data()?.uid !== uid) {
-                throw new HttpsError('already-exists', 'Este nombre de usuario ya está en uso.');
-            }
-
-            // Reservar el nombre deseado
-            tx.set(desiredRef, { uid, reservedAt: Date.now() });
-
-            // Actualizar nombre, incrementar contador y descontar nodos si aplica
-            const userUpdate = {
-                'user.name': username,
-                'user.nameChanges': admin.firestore.FieldValue.increment(1)
-            };
-            if (requiresPayment) {
-                userUpdate['stats.nodes'] = admin.firestore.FieldValue.increment(-NODE_COST);
-            }
-            tx.update(userRef, userUpdate);
-
-            // Liberar la reserva del nombre anterior (si era diferente)
-            if (oldUsernameRef && currentName !== username) {
-                tx.delete(oldUsernameRef);
-            }
-        });
-
-        return { success: true, nodesCost: requiresPayment ? NODE_COST : 0 };
-
-    } catch (e) {
-        if (e instanceof HttpsError) throw e;
-        console.error('Error en claimUsername:', e);
-        throw new HttpsError('internal', 'Error interno al reservar el nombre de usuario.');
-    }
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    console.error('Error en claimUsername:', e);
+    throw new HttpsError('internal', 'Error interno al reservar el nombre de usuario.');
+  }
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -574,84 +596,84 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.loginWithUsername = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    const { username, password } = request.data ?? {};
+  const { username, password } = request.data ?? {};
 
-    if (!username || typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
-        throw new HttpsError('invalid-argument', 'Nombre de usuario inválido.');
-    }
-    if (!password || typeof password !== 'string' || password.length < 6) {
-        throw new HttpsError('invalid-argument', 'Contraseña inválida.');
-    }
+  if (!username || typeof username !== 'string' || !USERNAME_REGEX.test(username)) {
+    throw new HttpsError('invalid-argument', 'Nombre de usuario inválido.');
+  }
+  if (!password || typeof password !== 'string' || password.length < 6) {
+    throw new HttpsError('invalid-argument', 'Contraseña inválida.');
+  }
 
-    // Rate limit: máx. 5 intentos de login por nombre de usuario en 15 minutos
-    // Protección contra ataques de fuerza bruta
-    await assertRateLimit(`login:${username}`, 5, 900);
+  // Rate limit: máx. 5 intentos de login por nombre de usuario en 15 minutos
+  // Protección contra ataques de fuerza bruta
+  await assertRateLimit(`login:${username}`, 5, 900);
 
-    // 1. Buscar el UID en la colección 'usernames' (lookup O(1) por ID de documento)
-    //    Luego obtener el email del documento de usuario.
-    //    El email NUNCA sale del servidor.
-    let email;
-    try {
-        const usernameSnap = await db.collection('usernames').doc(username).get();
+  // 1. Buscar el UID en la colección 'usernames' (lookup O(1) por ID de documento)
+  //    Luego obtener el email del documento de usuario.
+  //    El email NUNCA sale del servidor.
+  let email;
+  try {
+    const usernameSnap = await db.collection('usernames').doc(username).get();
 
-        if (!usernameSnap.exists) {
-            // Respuesta genérica para no confirmar ni negar la existencia del usuario
-            throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
-        }
-
-        const uid = usernameSnap.data().uid;
-        const userSnap = await db.collection('users').doc(uid).get();
-
-        if (!userSnap.exists) {
-            throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
-        }
-
-        email = userSnap.data().user?.email;
-        if (!email) {
-            throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
-        }
-    } catch (e) {
-        if (e instanceof HttpsError) throw e;
-        console.error('Error buscando usuario por nombre:', e);
-        throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
+    if (!usernameSnap.exists) {
+      // Respuesta genérica para no confirmar ni negar la existencia del usuario
+      throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
     }
 
-    // 2. Verificar credenciales contra Firebase Auth REST API
-    //    El API key de Firebase es público por diseño, pero la verificación
-    //    ocurre en el servidor — el email nunca llega al cliente.
-    const apiKey = process.env.WEBAPP_API_KEY;
-    if (!apiKey) {
-        console.error('WEBAPP_API_KEY no configurada en variables de entorno.');
-        throw new HttpsError('internal', 'El sistema de autenticación no está configurado.');
+    const uid = usernameSnap.data().uid;
+    const userSnap = await db.collection('users').doc(uid).get();
+
+    if (!userSnap.exists) {
+      throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
     }
 
-    try {
-        const authRes = await fetch(
-            `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, password, returnSecureToken: false }),
-            }
-        );
-
-        if (!authRes.ok) {
-            // No revelar si el error es de email o contraseña
-            throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
-        }
-
-        const authData = await authRes.json();
-        const uid = authData.localId;
-
-        // 3. Crear Custom Token firmado con Admin SDK
-        const customToken = await admin.auth().createCustomToken(uid);
-        return { token: customToken };
-
-    } catch (e) {
-        if (e instanceof HttpsError) throw e;
-        console.error('Error verificando credenciales en Firebase Auth:', e);
-        throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
+    email = userSnap.data().user?.email;
+    if (!email) {
+      throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
     }
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    console.error('Error buscando usuario por nombre:', e);
+    throw new HttpsError('internal', 'Error interno al procesar la solicitud.');
+  }
+
+  // 2. Verificar credenciales contra Firebase Auth REST API
+  //    El API key de Firebase es público por diseño, pero la verificación
+  //    ocurre en el servidor — el email nunca llega al cliente.
+  const apiKey = process.env.WEBAPP_API_KEY;
+  if (!apiKey) {
+    console.error('WEBAPP_API_KEY no configurada en variables de entorno.');
+    throw new HttpsError('internal', 'El sistema de autenticación no está configurado.');
+  }
+
+  try {
+    const authRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, returnSecureToken: false }),
+      }
+    );
+
+    if (!authRes.ok) {
+      // No revelar si el error es de email o contraseña
+      throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
+    }
+
+    const authData = await authRes.json();
+    const uid = authData.localId;
+
+    // 3. Crear Custom Token firmado con Admin SDK
+    const customToken = await admin.auth().createCustomToken(uid);
+    return { token: customToken };
+
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    console.error('Error verificando credenciales en Firebase Auth:', e);
+    throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
+  }
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -668,45 +690,45 @@ exports.loginWithUsername = onCall({ region: 'us-central1', cors: ['https://netl
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.redeemPromoCode = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'Debes iniciar sesión para canjear un código.');
-    }
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para canjear un código.');
+  }
 
-    const uid = request.auth.uid;
-    const code = (request.data?.code || '').trim().toUpperCase();
+  const uid = request.auth.uid;
+  const code = (request.data?.code || '').trim().toUpperCase();
 
-    if (!code) {
-        throw new HttpsError('invalid-argument', 'Debes ingresar un código promocional.');
-    }
+  if (!code) {
+    throw new HttpsError('invalid-argument', 'Debes ingresar un código promocional.');
+  }
 
-    // Rate limiting: máx 5 intentos por usuario cada hora
-    // (previene brute-force aunque el código no sea visible en el cliente)
-    await assertRateLimit(`redeemPromo:${uid}`, 5, 3600);
+  // Rate limiting: máx 5 intentos por usuario cada hora
+  // (previene brute-force aunque el código no sea visible en el cliente)
+  await assertRateLimit(`redeemPromo:${uid}`, 5, 3600);
 
-    // El código válido viene de variable de entorno; si no se ha configurado
-    // se usa el valor por defecto solo en emulador (production require .env)
-    const validCode = (process.env.PROMO_CODE_PRO || 'NETLPRO').toUpperCase();
-    if (code !== validCode) {
-        throw new HttpsError('not-found', 'El código ingresado no es válido.');
-    }
+  // El código válido viene de variable de entorno; si no se ha configurado
+  // se usa el valor por defecto solo en emulador (production require .env)
+  const validCode = (process.env.PROMO_CODE_PRO || 'NETLPRO').toUpperCase();
+  if (code !== validCode) {
+    throw new HttpsError('not-found', 'El código ingresado no es válido.');
+  }
 
-    const userRef = db.collection('users').doc(uid);
-    const snap = await userRef.get();
+  const userRef = db.collection('users').doc(uid);
+  const snap = await userRef.get();
 
-    if (!snap.exists) {
-        throw new HttpsError('not-found', 'Usuario no encontrado.');
-    }
+  if (!snap.exists) {
+    throw new HttpsError('not-found', 'Usuario no encontrado.');
+  }
 
-    if (snap.data().user?.plan === 'pro') {
-        return { success: true, alreadyPro: true };
-    }
+  if (snap.data().user?.plan === 'pro') {
+    return { success: true, alreadyPro: true };
+  }
 
-    await userRef.update({
-        'user.plan': 'pro',
-        'user.proSince': Date.now()
-    });
+  await userRef.update({
+    'user.plan': 'pro',
+    'user.proSince': Date.now()
+  });
 
-    return { success: true, alreadyPro: false };
+  return { success: true, alreadyPro: false };
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -716,76 +738,76 @@ exports.redeemPromoCode = onCall({ region: 'us-central1', cors: ['https://netlea
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.cancelSubscription = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'Debes iniciar sesión para cancelar tu suscripción.');
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para cancelar tu suscripción.');
+  }
+
+  const uid = request.auth.uid;
+  const userRef = db.collection('users').doc(uid);
+  const snap = await userRef.get();
+
+  if (!snap.exists) {
+    throw new HttpsError('not-found', 'Usuario no encontrado.');
+  }
+
+  const userData = snap.data().user || {};
+  const paymentProvider = userData.paymentProvider;
+  const paypalSubscriptionId = userData.paypalSubscriptionId;
+
+  // Si es PayPal, cancelar la suscripción recurrente antes de limpiar Firestore
+  if (paymentProvider === 'paypal' && paypalSubscriptionId) {
+    try {
+      await cancelPayPalSubscription(paypalSubscriptionId);
+      console.log(`✅ Suscripción PayPal ${paypalSubscriptionId} cancelada para uid: ${uid}`);
+    } catch (e) {
+      console.error(`⚠️ Error cancelando suscripción PayPal ${paypalSubscriptionId}:`, e.message);
     }
+  }
 
-    const uid = request.auth.uid;
-    const userRef = db.collection('users').doc(uid);
-    const snap = await userRef.get();
+  await userRef.update({
+    'user.plan': 'free',
+    'user.cancelledAt': Date.now(),
+    'user.proSince': null,
+    'user.proExpiresAt': null,
+    'user.productId': null,
+    'user.paymentProvider': null,
+    'user.paypalSubscriptionId': null,
+  });
 
-    if (!snap.exists) {
-        throw new HttpsError('not-found', 'Usuario no encontrado.');
-    }
-
-    const userData = snap.data().user || {};
-    const paymentProvider = userData.paymentProvider;
-    const paypalSubscriptionId = userData.paypalSubscriptionId;
-
-    // Si es PayPal, cancelar la suscripción recurrente antes de limpiar Firestore
-    if (paymentProvider === 'paypal' && paypalSubscriptionId) {
-        try {
-            await cancelPayPalSubscription(paypalSubscriptionId);
-            console.log(`✅ Suscripción PayPal ${paypalSubscriptionId} cancelada para uid: ${uid}`);
-        } catch (e) {
-            console.error(`⚠️ Error cancelando suscripción PayPal ${paypalSubscriptionId}:`, e.message);
-        }
-    }
-
-    await userRef.update({
-        'user.plan': 'free',
-        'user.cancelledAt': Date.now(),
-        'user.proSince': null,
-        'user.proExpiresAt': null,
-        'user.productId': null,
-        'user.paymentProvider': null,
-        'user.paypalSubscriptionId': null,
-    });
-
-    return { success: true };
+  return { success: true };
 });
 
 // ─── Helper: Cancela suscripción PayPal vía REST API ──────────────────────────
 async function cancelPayPalSubscription(subscriptionId) {
-    const credentials = Buffer.from(
-        `${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
-    ).toString('base64');
+  const credentials = Buffer.from(
+    `${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
+  ).toString('base64');
 
-    const tokenRes = await fetch('https://api-m.paypal.com/v1/oauth2/token', {
-        method: 'POST',
-        headers: {
-            'Authorization': `Basic ${credentials}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: 'grant_type=client_credentials',
-    });
-    const { access_token } = await tokenRes.json();
+  const tokenRes = await fetch('https://api-m.paypal.com/v1/oauth2/token', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Basic ${credentials}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: 'grant_type=client_credentials',
+  });
+  const { access_token } = await tokenRes.json();
 
-    const cancelRes = await fetch(
-        `https://api-m.paypal.com/v1/billing/subscriptions/${subscriptionId}/cancel`,
-        {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${access_token}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ reason: 'Cancelled by user request' }),
-        }
-    );
-    // 422 = ya estaba cancelada — no es error fatal
-    if (!cancelRes.ok && cancelRes.status !== 422) {
-        throw new Error(`PayPal cancel API returned ${cancelRes.status}`);
+  const cancelRes = await fetch(
+    `https://api-m.paypal.com/v1/billing/subscriptions/${subscriptionId}/cancel`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${access_token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ reason: 'Cancelled by user request' }),
     }
+  );
+  // 422 = ya estaba cancelada — no es error fatal
+  if (!cancelRes.ok && cancelRes.status !== 422) {
+    throw new Error(`PayPal cancel API returned ${cancelRes.status}`);
+  }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -811,17 +833,17 @@ exports.paypalWebhook = payments.paypalWebhook;
 
 // Transporter reutilizable (se crea una sola vez al arrancar la función)
 function getMailTransporter() {
-    return nodemailer.createTransport({
-        service: 'gmail',
-        auth: {
-            user: process.env.GMAIL_USER,
-            pass: process.env.GMAIL_APP_PASSWORD,
-        },
-    });
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: process.env.GMAIL_USER,
+      pass: process.env.GMAIL_APP_PASSWORD,
+    },
+  });
 }
 
 function buildPasswordResetHtml(resetLink) {
-    return `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -916,56 +938,56 @@ function buildPasswordResetHtml(resetLink) {
 }
 
 exports.sendPasswordResetEmail = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    const email = (request.data?.email || '').trim().toLowerCase();
+  const email = (request.data?.email || '').trim().toLowerCase();
 
-    // Validación básica de formato
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new HttpsError('invalid-argument', 'Correo electrónico no válido.');
+  // Validación básica de formato
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpsError('invalid-argument', 'Correo electrónico no válido.');
+  }
+
+  // Rate limit: máx. 3 envíos por correo cada 15 minutos
+  await assertRateLimit(`pwdReset:${email}`, 3, 900);
+
+  // Verificar que la cuenta existe antes de generar el link
+  // (evita revelar si un email existe o no — devuelve éxito en ambos casos)
+  let resetLink;
+  try {
+    resetLink = await admin.auth().generatePasswordResetLink(email, {
+      url: `${process.env.FRONTEND_URL || 'https://netlearn.net'}/`,
+    });
+  } catch (e) {
+    if (e.code === 'auth/user-not-found') {
+      // No revelar que el email no existe — respuesta silenciosa
+      return { success: true };
     }
+    console.error('Error generando link de reset:', e);
+    throw new HttpsError('internal', 'No se pudo generar el enlace. Intenta de nuevo.');
+  }
 
-    // Rate limit: máx. 3 envíos por correo cada 15 minutos
-    await assertRateLimit(`pwdReset:${email}`, 3, 900);
+  // Configurar credenciales
+  if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+    console.error('GMAIL_USER o GMAIL_APP_PASSWORD no configurados en .env');
+    throw new HttpsError('internal', 'El servicio de correo no está configurado.');
+  }
 
-    // Verificar que la cuenta existe antes de generar el link
-    // (evita revelar si un email existe o no — devuelve éxito en ambos casos)
-    let resetLink;
-    try {
-        resetLink = await admin.auth().generatePasswordResetLink(email, {
-            url: `${process.env.FRONTEND_URL || 'https://netlearn.net'}/`,
-        });
-    } catch (e) {
-        if (e.code === 'auth/user-not-found') {
-            // No revelar que el email no existe — respuesta silenciosa
-            return { success: true };
-        }
-        console.error('Error generando link de reset:', e);
-        throw new HttpsError('internal', 'No se pudo generar el enlace. Intenta de nuevo.');
-    }
+  const transporter = getMailTransporter();
 
-    // Configurar credenciales
-    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-        console.error('GMAIL_USER o GMAIL_APP_PASSWORD no configurados en .env');
-        throw new HttpsError('internal', 'El servicio de correo no está configurado.');
-    }
+  try {
+    await transporter.sendMail({
+      from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+      to: email,
+      subject: 'Restablece tu contraseña de NetLearn',
+      html: buildPasswordResetHtml(resetLink),
+      text: `Hola,\n\nRecibimos una solicitud para restablecer la contraseña de tu cuenta en NetLearn.\n\nUsa el siguiente enlace (válido por 1 hora):\n${resetLink}\n\nSi no solicitaste este cambio, ignora este correo.\n\nEl equipo de NetLearn`,
+    });
 
-    const transporter = getMailTransporter();
+    console.log(`📧 Email de reset enviado a: ${email}`);
+    return { success: true };
 
-    try {
-        await transporter.sendMail({
-            from: `"NetLearn" <${process.env.GMAIL_USER}>`,
-            to: email,
-            subject: 'Restablece tu contraseña de NetLearn',
-            html: buildPasswordResetHtml(resetLink),
-            text: `Hola,\n\nRecibimos una solicitud para restablecer la contraseña de tu cuenta en NetLearn.\n\nUsa el siguiente enlace (válido por 1 hora):\n${resetLink}\n\nSi no solicitaste este cambio, ignora este correo.\n\nEl equipo de NetLearn`,
-        });
-
-        console.log(`📧 Email de reset enviado a: ${email}`);
-        return { success: true };
-
-    } catch (e) {
-        console.error('Error enviando email:', e);
-        throw new HttpsError('internal', 'No se pudo enviar el correo. Intenta de nuevo más tarde.');
-    }
+  } catch (e) {
+    console.error('Error enviando email:', e);
+    throw new HttpsError('internal', 'No se pudo enviar el correo. Intenta de nuevo más tarde.');
+  }
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -976,8 +998,8 @@ exports.sendPasswordResetEmail = onCall({ region: 'us-central1', cors: ['https:/
 // ═════════════════════════════════════════════════════════════════════════════
 
 function buildExpirationHtml(name, expiresAt) {
-    const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
-    return `<!DOCTYPE html>
+  const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -1033,9 +1055,9 @@ function buildExpirationHtml(name, expiresAt) {
 }
 
 function buildExpiryWarningHtml(name, expiresAt) {
-    const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
-    const daysLeft = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
-    return `<!DOCTYPE html>
+  const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
+  const daysLeft = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -1091,90 +1113,90 @@ function buildExpiryWarningHtml(name, expiresAt) {
 }
 
 exports.checkExpiredSubscriptions = onSchedule(
-    { schedule: 'every 24 hours', region: 'us-central1', timeZone: 'UTC' },
-    async () => {
-        const now = Date.now();
-        const in7Days = now + 7 * 24 * 60 * 60 * 1000;
-        const transporter = getMailTransporter();
-        const usersRef = db.collection('users');
+  { schedule: 'every 24 hours', region: 'us-central1', timeZone: 'UTC' },
+  async () => {
+    const now = Date.now();
+    const in7Days = now + 7 * 24 * 60 * 60 * 1000;
+    const transporter = getMailTransporter();
+    const usersRef = db.collection('users');
 
-        // ── 1. Usuarios expirados ────────────────────────────────────────────
-        const expiredSnap = await usersRef
-            .where('user.plan', '==', 'pro')
-            .where('user.proExpiresAt', '<=', now)
-            .get();
+    // ── 1. Usuarios expirados ────────────────────────────────────────────
+    const expiredSnap = await usersRef
+      .where('user.plan', '==', 'pro')
+      .where('user.proExpiresAt', '<=', now)
+      .get();
 
-        let downgradeCount = 0;
-        for (const doc of expiredSnap.docs) {
-            const data = doc.data();
-            const email = data.user?.email;
-            const name = data.user?.name || 'usuario';
-            const exAt = data.user?.proExpiresAt;
+    let downgradeCount = 0;
+    for (const doc of expiredSnap.docs) {
+      const data = doc.data();
+      const email = data.user?.email;
+      const name = data.user?.name || 'usuario';
+      const exAt = data.user?.proExpiresAt;
 
-            // Bajar a plan Free
-            await doc.ref.update({
-                'user.plan': 'free',
-                'user.proSince': null,
-                'user.proExpiresAt': null,
-                'user.productId': null,
-                'user.paymentProvider': null,
-                // BUG FIX: faltaba limpiar paypalSubscriptionId, que quedaba en Firestore
-                // tras el downgrade por expiración. cancelSubscription sí lo limpiaba
-                // pero checkExpiredSubscriptions no lo hacía.
-                'user.paypalSubscriptionId': null,
-            });
-            downgradeCount++;
+      // Bajar a plan Free
+      await doc.ref.update({
+        'user.plan': 'free',
+        'user.proSince': null,
+        'user.proExpiresAt': null,
+        'user.productId': null,
+        'user.paymentProvider': null,
+        // BUG FIX: faltaba limpiar paypalSubscriptionId, que quedaba en Firestore
+        // tras el downgrade por expiración. cancelSubscription sí lo limpiaba
+        // pero checkExpiredSubscriptions no lo hacía.
+        'user.paypalSubscriptionId': null,
+      });
+      downgradeCount++;
 
-            // Enviar email de expiración
-            if (email) {
-                try {
-                    await transporter.sendMail({
-                        from: `"NetLearn" <${process.env.GMAIL_USER}>`,
-                        to: email,
-                        subject: 'Tu suscripción Pro de NetLearn ha expirado',
-                        html: buildExpirationHtml(name, exAt || now),
-                        text: `Hola ${name},\n\nTu plan Pro expiró el ${new Date(exAt || now).toLocaleDateString('es-DO')}. Puedes renovar en netlearn.net`,
-                    });
-                    console.log(`📧 Email de expiración enviado a: ${email}`);
-                } catch (e) {
-                    console.error(`Error enviando email de expiración a ${email}:`, e);
-                }
-            }
+      // Enviar email de expiración
+      if (email) {
+        try {
+          await transporter.sendMail({
+            from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+            to: email,
+            subject: 'Tu suscripción Pro de NetLearn ha expirado',
+            html: buildExpirationHtml(name, exAt || now),
+            text: `Hola ${name},\n\nTu plan Pro expiró el ${new Date(exAt || now).toLocaleDateString('es-DO')}. Puedes renovar en netlearn.net`,
+          });
+          console.log(`📧 Email de expiración enviado a: ${email}`);
+        } catch (e) {
+          console.error(`Error enviando email de expiración a ${email}:`, e);
         }
-
-        // ── 2. Usuarios que expiran en los próximos 7 días ───────────────────
-        const soonSnap = await usersRef
-            .where('user.plan', '==', 'pro')
-            .where('user.proExpiresAt', '>', now)
-            .where('user.proExpiresAt', '<=', in7Days)
-            .get();
-
-        let warningCount = 0;
-        for (const doc of soonSnap.docs) {
-            const data = doc.data();
-            const email = data.user?.email;
-            const name = data.user?.name || 'usuario';
-            const exAt = data.user?.proExpiresAt;
-
-            if (email) {
-                try {
-                    await transporter.sendMail({
-                        from: `"NetLearn" <${process.env.GMAIL_USER}>`,
-                        to: email,
-                        subject: `Tu suscripción Pro de NetLearn expira pronto`,
-                        html: buildExpiryWarningHtml(name, exAt),
-                        text: `Hola ${name},\n\nTu plan Pro expirará el ${new Date(exAt).toLocaleDateString('es-DO')}. Renueva en netlearn.net`,
-                    });
-                    console.log(`📧 Aviso de expiración enviado a: ${email}`);
-                    warningCount++;
-                } catch (e) {
-                    console.error(`Error enviando aviso de expiración a ${email}:`, e);
-                }
-            }
-        }
-
-        console.log(`✅ checkExpiredSubscriptions: ${downgradeCount} bajados a Free, ${warningCount} avisos enviados.`);
+      }
     }
+
+    // ── 2. Usuarios que expiran en los próximos 7 días ───────────────────
+    const soonSnap = await usersRef
+      .where('user.plan', '==', 'pro')
+      .where('user.proExpiresAt', '>', now)
+      .where('user.proExpiresAt', '<=', in7Days)
+      .get();
+
+    let warningCount = 0;
+    for (const doc of soonSnap.docs) {
+      const data = doc.data();
+      const email = data.user?.email;
+      const name = data.user?.name || 'usuario';
+      const exAt = data.user?.proExpiresAt;
+
+      if (email) {
+        try {
+          await transporter.sendMail({
+            from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+            to: email,
+            subject: `Tu suscripción Pro de NetLearn expira pronto`,
+            html: buildExpiryWarningHtml(name, exAt),
+            text: `Hola ${name},\n\nTu plan Pro expirará el ${new Date(exAt).toLocaleDateString('es-DO')}. Renueva en netlearn.net`,
+          });
+          console.log(`📧 Aviso de expiración enviado a: ${email}`);
+          warningCount++;
+        } catch (e) {
+          console.error(`Error enviando aviso de expiración a ${email}:`, e);
+        }
+      }
+    }
+
+    console.log(`✅ checkExpiredSubscriptions: ${downgradeCount} bajados a Free, ${warningCount} avisos enviados.`);
+  }
 );
 
 // =============================================================================
@@ -1188,7 +1210,7 @@ exports.checkExpiredSubscriptions = onSchedule(
 // =============================================================================
 
 function buildVerificationHtml(verifyLink) {
-    return `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -1277,74 +1299,74 @@ function buildVerificationHtml(verifyLink) {
 }
 
 exports.sendVerificationEmail = onCall(
-    {
-        region: 'us-central1',
-        cors: [
-            'https://netlearn.net',
-            'https://netlearn-net-f0a15.web.app',
-            'http://localhost:5500',
-            'http://127.0.0.1:5500'
-        ]
-    },
-    async (request) => {
-        if (!request.auth) {
-            throw new HttpsError('unauthenticated', 'Debes iniciar sesión para verificar tu correo.');
-        }
-
-        const uid = request.auth.uid;
-
-        // Rate limit: máx. 3 solicitudes por UID cada 10 minutos
-        await assertRateLimit(`verifyEmail:${uid}`, 3, 600);
-
-        // Obtener datos del usuario desde Firebase Auth
-        let userRecord;
-        try {
-            userRecord = await admin.auth().getUser(uid);
-        } catch (e) {
-            throw new HttpsError('not-found', 'Usuario no encontrado.');
-        }
-
-        const email = userRecord.email;
-        if (!email) {
-            throw new HttpsError('invalid-argument', 'El usuario no tiene correo electrónico registrado.');
-        }
-
-        // Si ya está verificado no es necesario reenviar
-        if (userRecord.emailVerified) {
-            return { success: true, alreadyVerified: true };
-        }
-
-        // Generar el link oficial de verificación con Admin SDK
-        // (Firebase valida el token automáticamente cuando el usuario lo abre)
-        let verifyLink;
-        try {
-            verifyLink = await admin.auth().generateEmailVerificationLink(email, {
-                url: 'https://netlearn.net'  // Redirige aquí tras verificar
-            });
-        } catch (e) {
-            console.error('Error generando link de verificación:', e);
-            throw new HttpsError('internal', 'No se pudo generar el enlace de verificación.');
-        }
-
-        // Enviar desde Gmail SMTP
-        const transporter = getMailTransporter();
-        try {
-            await transporter.sendMail({
-                from: `"NetLearn" <${process.env.GMAIL_USER}>`,
-                to: email,
-                subject: 'Verifica tu correo en NetLearn ✅',
-                html: buildVerificationHtml(verifyLink),
-                text: `Verifica tu cuenta en NetLearn:\n\n${verifyLink}\n\nEl enlace expira en 24 horas.`,
-            });
-
-            console.log(`📧 Correo de verificación enviado a: ${email}`);
-            return { success: true, alreadyVerified: false };
-
-        } catch (mailErr) {
-            console.error('Error enviando correo de verificación:', mailErr);
-            throw new HttpsError('internal', 'No se pudo enviar el correo de verificación.');
-        }
+  {
+    region: 'us-central1',
+    cors: [
+      'https://netlearn.net',
+      'https://netlearn-net-f0a15.web.app',
+      'http://localhost:5500',
+      'http://127.0.0.1:5500'
+    ]
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'Debes iniciar sesión para verificar tu correo.');
     }
+
+    const uid = request.auth.uid;
+
+    // Rate limit: máx. 3 solicitudes por UID cada 10 minutos
+    await assertRateLimit(`verifyEmail:${uid}`, 3, 600);
+
+    // Obtener datos del usuario desde Firebase Auth
+    let userRecord;
+    try {
+      userRecord = await admin.auth().getUser(uid);
+    } catch (e) {
+      throw new HttpsError('not-found', 'Usuario no encontrado.');
+    }
+
+    const email = userRecord.email;
+    if (!email) {
+      throw new HttpsError('invalid-argument', 'El usuario no tiene correo electrónico registrado.');
+    }
+
+    // Si ya está verificado no es necesario reenviar
+    if (userRecord.emailVerified) {
+      return { success: true, alreadyVerified: true };
+    }
+
+    // Generar el link oficial de verificación con Admin SDK
+    // (Firebase valida el token automáticamente cuando el usuario lo abre)
+    let verifyLink;
+    try {
+      verifyLink = await admin.auth().generateEmailVerificationLink(email, {
+        url: 'https://netlearn.net'  // Redirige aquí tras verificar
+      });
+    } catch (e) {
+      console.error('Error generando link de verificación:', e);
+      throw new HttpsError('internal', 'No se pudo generar el enlace de verificación.');
+    }
+
+    // Enviar desde Gmail SMTP
+    const transporter = getMailTransporter();
+    try {
+      await transporter.sendMail({
+        from: `"NetLearn" <${process.env.GMAIL_USER}>`,
+        to: email,
+        subject: 'Verifica tu correo en NetLearn ✅',
+        html: buildVerificationHtml(verifyLink),
+        text: `Verifica tu cuenta en NetLearn:\n\n${verifyLink}\n\nEl enlace expira en 24 horas.`,
+      });
+
+      console.log(`📧 Correo de verificación enviado a: ${email}`);
+      return { success: true, alreadyVerified: false };
+
+    } catch (mailErr) {
+      console.error('Error enviando correo de verificación:', mailErr);
+      throw new HttpsError('internal', 'No se pudo enviar el correo de verificación.');
+    }
+  }
 );
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1353,69 +1375,69 @@ exports.sendVerificationEmail = onCall(
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.getLeaderboard = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
-    try {
-        const uid = request.auth ? request.auth.uid : null;
+  try {
+    const uid = request.auth ? request.auth.uid : null;
 
-        const rateKey = uid ? `leaderboard:${uid}` : `leaderboard:anon`;
-        await assertRateLimit(rateKey, 15, 60);
+    const rateKey = uid ? `leaderboard:${uid}` : `leaderboard:anon`;
+    await assertRateLimit(rateKey, 15, 60);
 
-        // Fetch top 20 users by points
-        const usersSnapshot = await db.collection('users')
-            .orderBy('stats.points', 'desc')
-            .limit(20)
+    // Fetch top 20 users by points
+    const usersSnapshot = await db.collection('users')
+      .orderBy('stats.points', 'desc')
+      .limit(20)
+      .get();
+
+    const leaderboard = [];
+    let currentUserInTop20 = false;
+
+    usersSnapshot.forEach(doc => {
+      const data = doc.data();
+      const stats = data.stats || {};
+      const user = data.user || {};
+      const isCurrentUser = uid === doc.id;
+      if (isCurrentUser) currentUserInTop20 = true;
+
+      leaderboard.push({
+        uid: doc.id,
+        name: user.name || 'Usuario Anónimo',
+        points: stats.points ?? 0,
+        isPro: user.plan === 'pro',
+        isCurrentUser
+      });
+    });
+
+    // Si el usuario autenticado no está en el top 20, obtener su posición real
+    let currentUserRank = null;
+    if (uid && !currentUserInTop20) {
+      try {
+        const userSnap = await db.collection('users').doc(uid).get();
+        if (userSnap.exists) {
+          const userData = userSnap.data();
+          const userPoints = userData.stats?.points ?? 0;
+
+          // Contar cuántos usuarios tienen más puntos para calcular la posición
+          const aboveSnap = await db.collection('users')
+            .where('stats.points', '>', userPoints)
             .get();
 
-        const leaderboard = [];
-        let currentUserInTop20 = false;
-
-        usersSnapshot.forEach(doc => {
-            const data = doc.data();
-            const stats = data.stats || {};
-            const user = data.user || {};
-            const isCurrentUser = uid === doc.id;
-            if (isCurrentUser) currentUserInTop20 = true;
-
-            leaderboard.push({
-                uid: doc.id,
-                name: user.name || 'Usuario Anónimo',
-                points: stats.points ?? 0,
-                isPro: user.plan === 'pro',
-                isCurrentUser
-            });
-        });
-
-        // Si el usuario autenticado no está en el top 20, obtener su posición real
-        let currentUserRank = null;
-        if (uid && !currentUserInTop20) {
-            try {
-                const userSnap = await db.collection('users').doc(uid).get();
-                if (userSnap.exists) {
-                    const userData = userSnap.data();
-                    const userPoints = userData.stats?.points ?? 0;
-
-                    // Contar cuántos usuarios tienen más puntos para calcular la posición
-                    const aboveSnap = await db.collection('users')
-                        .where('stats.points', '>', userPoints)
-                        .get();
-
-                    currentUserRank = {
-                        uid,
-                        name: userData.user?.name || 'Tú',
-                        points: userPoints,
-                        isPro: userData.user?.plan === 'pro',
-                        isCurrentUser: true,
-                        position: aboveSnap.size + 1
-                    };
-                }
-            } catch (e) {
-                console.warn('No se pudo calcular la posición del usuario:', e.message);
-            }
+          currentUserRank = {
+            uid,
+            name: userData.user?.name || 'Tú',
+            points: userPoints,
+            isPro: userData.user?.plan === 'pro',
+            isCurrentUser: true,
+            position: aboveSnap.size + 1
+          };
         }
-
-        return { success: true, leaderboard, currentUserRank };
-    } catch (e) {
-        if (e instanceof HttpsError) throw e;
-        console.error('Error obteniendo leaderboard:', e);
-        throw new HttpsError('internal', 'Error obteniendo la tabla de líderes.');
+      } catch (e) {
+        console.warn('No se pudo calcular la posición del usuario:', e.message);
+      }
     }
+
+    return { success: true, leaderboard, currentUserRank };
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    console.error('Error obteniendo leaderboard:', e);
+    throw new HttpsError('internal', 'Error obteniendo la tabla de líderes.');
+  }
 });

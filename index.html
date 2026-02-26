@@ -372,65 +372,35 @@
                 </div>
 
                 <div class="stats" role="navigation" aria-label="Estadísticas del usuario">
-                    <!-- Upgrade Pro Button -->
-                    <button id="upgrade-pro-btn" class="btn-upgrade-header" onclick="showUpgradeModal()"
-                        aria-label="Obtener Plan Pro" title="Desbloquear NetLearn Pro">
-                        <i class="fas fa-crown"></i>
-                        <span>Pro</span>
-                    </button>
-                    <!-- Leaderboard Button -->
-                    <div class="stat stat-leaderboard" role="button" aria-label="Ver Leaderboard global"
-                        onclick="showLeaderboard()" style="cursor: pointer; transition: transform 0.2s;"
-                        onmouseover="this.style.transform='translateY(-2px)'"
-                        onmouseout="this.style.transform='translateY(0)'">
-                        <div <div
-                            style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;">
-                            <svg viewBox="0 0 120 120" aria-hidden="true" width="40" height="40"
-                                style="filter: drop-shadow(0 6px 8px rgba(245, 158, 11, 0.35));">
-                                <defs>
-                                    <linearGradient id="header-gold" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="#FEF08A"></stop>
-                                        <stop offset="40%" stop-color="#F59E0B"></stop>
-                                        <stop offset="100%" stop-color="#92400E"></stop>
-                                    </linearGradient>
-                                    <linearGradient id="header-base" x1="0%" y1="0%" x2="0%" y2="100%">
-                                        <stop offset="0%" stop-color="#D97706"></stop>
-                                        <stop offset="100%" stop-color="#78350F"></stop>
-                                    </linearGradient>
-                                </defs>
-                                <!-- Base inferior -->
-                                <path d="M35 105 L85 105 L90 115 L30 115 Z" fill="url(#header-base)"></path>
-                                <path d="M45 85 L75 85 L85 105 L35 105 Z" fill="#92400E"></path>
-                                <!-- Tallo -->
-                                <rect x="52" y="75" width="16" height="15" fill="#B45309"></rect>
-                                <!-- Copa -->
-                                <path d="M25 30 Q60 95 95 30 L85 15 L35 15 Z" fill="url(#header-gold)"></path>
-                                <ellipse cx="60" cy="15" rx="25" ry="6" fill="#FFFBEB" opacity="0.9"></ellipse>
-                                <!-- Asas -->
-                                <path d="M28 35 Q5 30 15 55 Q25 70 38 60" fill="none" stroke="url(#header-gold)"
-                                    stroke-width="8" stroke-linecap="round"></path>
-                                <path d="M92 35 Q115 30 105 55 Q95 70 82 60" fill="none" stroke="url(#header-gold)"
-                                    stroke-width="8" stroke-linecap="round"></path>
-                                <!-- Estrella brillante central -->
-                                <polygon points="60,35 63,45 73,47 65,53 67,63 60,58 53,63 55,53 47,47 57,45"
-                                    fill="#FFFFFF"></polygon>
+                    <!-- Leaderboard y Logros (Minimalistas) -->
+                    <div style="display: flex; gap: 8px;">
+                        <button onclick="showAchievementsModal()" class="btn-ghost"
+                            style="padding: 8px; border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: transparent; border: 2px solid transparent; transition: all 0.2s;"
+                            onmouseover="this.style.background='var(--surface-border)'"
+                            onmouseout="this.style.background='transparent'" title="Logros">
+                            <i class="fas fa-trophy" style="font-size: 20px; color: #f59e0b;"></i>
+                        </button>
+                        <button onclick="showLeaderboard()" class="btn-ghost"
+                            style="padding: 8px; border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: transparent; border: 2px solid transparent; transition: all 0.2s;"
+                            onmouseover="this.style.background='var(--surface-border)'"
+                            onmouseout="this.style.background='transparent'" title="Clasificación">
+                            <!-- Icono de Podio Sólido y más grande -->
+                            <svg viewBox="0 0 24 24" width="26" height="26" fill="#10b981">
+                                <!-- 1er lugar (centro) -->
+                                <path d="M15 2H9c-.6 0-1 .4-1 1v19h8V3c0-.6-.4-1-1-1z" />
+                                <!-- 2do lugar (izquierda) -->
+                                <path d="M7 8H2c-.6 0-1 .4-1 1v13h7V9c0-.6-.4-1-1-1z" />
+                                <!-- 3er lugar (derecha) -->
+                                <path d="M22 13h-5c-.6 0-1 .4-1 1v8h7v-8c0-.6-.4-1-1-1z" />
                             </svg>
-                        </div>
+                        </button>
                     </div>
-                    <div class="stat stat-points" role="status" aria-label="Puntos totales">
-                        <div class="duo-stat-icon-container stat-icon">
-                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
-                                <!-- Moneda/Estrella amarilla 3D -->
-                                <circle cx="50" cy="55" r="40" fill="#E5A100"></circle>
-                                <circle cx="50" cy="50" r="40" fill="#FFD700"></circle>
-                                <path d="M50 22 L58 40 L78 40 L62 52 L68 70 L50 58 L32 70 L38 52 L22 40 L42 40 Z"
-                                    fill="#FFFBEB"></path>
-                            </svg>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-value" id="total-points" aria-live="polite">0</div>
-                        </div>
+
+                    <!-- Separador -->
+                    <div
+                        style="width: 2px; height: 28px; background: var(--surface-border); border-radius: 2px; opacity: 0.5;">
                     </div>
+                    <!-- Puntos retirados del header -->
 
                     <div class="stat stat-nodes" role="status" aria-label="Nodos disponibles">
                         <div class="duo-stat-icon-container stat-icon">
@@ -489,58 +459,34 @@
                             <div id="energy-timer" class="stat-timer" style="display: none;"></div>
                         </div>
                     </div>
-                    <div class="stat stat-lessons" role="status" aria-label="Lecciones completadas">
-                        <div class="duo-stat-icon-container stat-icon">
-                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
-                                <!-- Marca de verificación (Check) verde 3D -->
-                                <circle cx="50" cy="55" r="40" fill="#4BAE00"></circle>
-                                <circle cx="50" cy="50" r="40" fill="#58CC02"></circle>
-                                <path d="M30 50 L45 65 L70 35" fill="none" stroke="#FFFFFF" stroke-width="12"
-                                    stroke-linecap="round" stroke-linejoin="round"></path>
-                            </svg>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-value" id="completed-lessons">0</div>
-                        </div>
+                    <!-- Separador -->
+                    <div
+                        style="width: 2px; height: 28px; background: var(--surface-border); border-radius: 2px; opacity: 0.5;">
                     </div>
+
                     <!-- Profile Button -->
-                    <div class="stat stat-profile" onclick="toggleProfile()" style="cursor: pointer;" role="button"
-                        tabindex="0" aria-label="Menú de perfil" onkeypress="if(event.key==='Enter')toggleProfile()">
-                        <div class="duo-stat-icon-container stat-icon">
-                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
-                                <!-- Avatar azul 3D -->
-                                <circle cx="50" cy="55" r="40" fill="#1899D6"></circle>
-                                <circle cx="50" cy="50" r="40" fill="#1CB0F6"></circle>
-                                <circle cx="50" cy="40" r="15" fill="#FFFFFF"></circle>
-                                <path d="M25 75 Q 50 50 75 75" fill="none" stroke="#FFFFFF" stroke-width="12"
-                                    stroke-linecap="round"></path>
-                            </svg>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-value" style="font-size: 16px; text-transform: capitalize;"
-                                id="header-username">Perfil</div>
+                    <div class="stat stat-profile" onclick="toggleProfile()"
+                        style="cursor: pointer; padding: 4px 14px 4px 6px; border-radius: 30px; border: 2px solid transparent; transition: all 0.2s; background: transparent;"
+                        onmouseover="this.style.background='var(--surface-bg)'; this.style.borderColor='var(--surface-border)';"
+                        onmouseout="this.style.background='transparent'; this.style.borderColor='transparent';"
+                        role="button" tabindex="0" aria-label="Menú de perfil">
+                        <div class="stat-content" style="display: flex; align-items: center; gap: 8px;">
+                            <div class="duo-stat-icon-container stat-icon"
+                                style="margin:0; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #1899D6; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 #1CB0F6;">
+                                <i class="fas fa-user" style="color: white; font-size: 16px;"></i>
+                            </div>
+                            <div
+                                style="display: flex; flex-direction: column; align-items: flex-start; justify-content: center;">
+                                <div class="stat-value"
+                                    style="font-size: 14px; text-transform: capitalize; line-height: 1.1;"
+                                    id="header-username">Perfil</div>
+                                <div id="header-plan-badge"
+                                    style="font-size: 11px; color: #f59e0b; font-weight: 800; display: none; line-height: 1; margin-top:2px;">
+                                    <i class="fas fa-crown" style="font-size: 10px;"></i> PRO
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <button id="theme-toggle" class="theme-toggle-animated" aria-label="Cambiar tema"
-                        title="Modo Claro / Oscuro">
-                        <svg class="sun-and-moon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
-                            <mask class="moon" id="moon-mask">
-                                <rect x="0" y="0" width="100%" height="100%" fill="white" />
-                                <circle cx="24" cy="10" r="6" fill="black" />
-                            </mask>
-                            <circle class="sun" cx="12" cy="12" r="6" mask="url(#moon-mask)" fill="currentColor" />
-                            <g class="sun-beams" stroke="currentColor" stroke-width="2px">
-                                <line x1="12" y1="1" x2="12" y2="3" />
-                                <line x1="12" y1="21" x2="12" y2="23" />
-                                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                                <line x1="1" y1="12" x2="3" y2="12" />
-                                <line x1="21" y1="12" x2="23" y2="12" />
-                                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-                            </g>
-                        </svg>
-                    </button>
                     <!-- Store Button -->
                     <button id="store-btn" class="btn-store-header" onclick="showStoreModal()"
                         aria-label="Tienda de Nodos" title="Comprar Nodos">
@@ -648,6 +594,24 @@
                                 <div class="stat-label">Lecciones</div>
                             </div>
                         </div>
+                        <div class="stat"
+                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
+                            <i class="fas fa-snowflake stat-icon"
+                                style="color: #3b82f6; text-shadow: 0 0 10px rgba(59, 130, 246, 0.4);"></i>
+                            <div class="stat-content">
+                                <div class="stat-value" id="profile-freezes">0</div>
+                                <div class="stat-label">Congeladores</div>
+                            </div>
+                        </div>
+                        <div class="stat"
+                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
+                            <i class="fas fa-bolt stat-icon"
+                                style="color: #f59e0b; text-shadow: 0 0 10px rgba(245, 158, 11, 0.4);"></i>
+                            <div class="stat-content">
+                                <div class="stat-value" id="profile-multiplier">Inactivo</div>
+                                <div class="stat-label">Boost de XP</div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="profile-settings-actions"
@@ -656,6 +620,15 @@
                             style="display: none; font-size: 14px; padding: 10px 20px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none; color: white; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);">
                             <i class="fas fa-crown"></i> Gestionar Suscripción Pro
                         </button>
+
+                        <!-- Theme Toggle moved from header -->
+                        <button id="theme-toggle" class="btn-ghost"
+                            style="padding: 8px; border-radius: 50%; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; background: var(--surface-bg); border: 1px solid var(--surface-border); box-shadow: 0 4px 10px rgba(0,0,0,0.1); transition: all 0.3s;"
+                            onmouseover="this.style.transform='scale(1.05)'"
+                            onmouseout="this.style.transform='scale(1)'" title="Modo Claro / Oscuro">
+                            <i class="fas fa-moon" style="font-size: 22px; color: #64748b;"></i>
+                        </button>
+
                         <button id="profile-sync-btn" class="button secondary" onclick="forceSyncNow(true)"
                             style="display:none; font-size: 14px; padding: 10px 20px; border-color: #f59e0b; color: #f59e0b;">
                             <i class="fas fa-sync-alt"></i> Sincronizar progreso
@@ -710,6 +683,7 @@
     <script src="store.js"></script> <!-- tienda y plan Pro -->
     <script src="profile.js"></script> <!-- perfil de usuario -->
     <script src="leaderboard.js"></script>
+    <script src="achievements.js"></script>
 
     <!-- Entry point: inicialización y utilidades globales -->
     <script src="app.js"></script>
