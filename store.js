@@ -138,6 +138,11 @@ function buyStoreItem(itemType, cost) {
                     showCustomAlert('¡Multiplicador Activo!', `¡Has activado el <b>Multiplicador XP (24h)</b>!<br><span style="color:#00C8FF;">Nodos restantes: <b>${spend.remaining}</b></span>`, 'success');
                 }
 
+                // Forzar guardado inmediato para evitar que un reload/sync
+                // posterior (ej. completeLesson → forceSave → updateStreak)
+                // sobrescriba el descuento de nodos con datos previos.
+                DB.forceSave();
+
                 // Actualizar interfaz para reflejar los nuevos cambios
                 updateStatsDisplay();
                 if (typeof updateProfileStats === 'function') updateProfileStats();

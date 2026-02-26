@@ -382,6 +382,7 @@ function checkAnswer() {
                             const spend = DB.spendNodes(RECHARGE_COST);
                             if (spend.success) {
                                 while (DB.getLives() < 5) DB.regenerateLife();
+                                DB.forceSave(); // Persistir de inmediato para evitar race conditions
                                 updateStatsDisplay();
                                 showCustomAlert('¡Energía recargada!', `⚡ Tienes 5 energías de nuevo.<br><span style="color:#00C8FF;">Te quedan <b>${spend.remaining} Nodos</b>.</span>`, 'success');
                             }

@@ -222,7 +222,17 @@ class FirebaseDB {
         const MAX_RETRIES = 5;
         let snap;
         for (let i = 0; i < MAX_RETRIES; i++) {
-            snap = await ref.get();
+            // Forzar lectura desde el servidor para evitar que el cache de
+            // enablePersistence (IndexedDB, separado por origen) devuelva datos
+            // obsoletos.  Esto ocurre especialmente al alternar entre localhost
+            // y producción: cada origen tiene su propia caché y la de localhost
+            // no se actualiza cuando el usuario trabaja en producción.
+            try {
+                snap = await ref.get({ source: 'server' });
+            } catch (_networkErr) {
+                // Sin conexión o servidor inalcanzable → usar caché como fallback
+                snap = await ref.get();
+            }
             if (snap.exists) break;
             if (i < MAX_RETRIES - 1) {
                 await new Promise(r => setTimeout(r, 800 * (i + 1))); // 800ms, 1.6s, 2.4s…
