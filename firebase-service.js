@@ -258,6 +258,20 @@ class FirebaseDB {
                     `Firestore: ${new Date(firestoreLastLogin).toLocaleTimeString()})`);
                 const { _uid, _savedAt, ...backupData } = backup;
                 this.data = this._mergeWithDefault(backupData);
+                // Preservar campos controlados por el servidor (Cloud Functions / Admin SDK)
+                // que las Firestore Rules declaran como inmutables desde el cliente.
+                // Si el backup tiene un valor distinto (ej: plan cambió vía CF mientras
+                // el usuario estaba offline), el write sería rechazado con permission-denied.
+                if (snap.exists) {
+                    const remote = snap.data();
+                    this.data.user.plan = remote.user?.plan ?? this.data.user.plan;
+                    this.data.user.joinedDate = remote.user?.joinedDate ?? this.data.user.joinedDate;
+                    this.data.user.proSince = remote.user?.proSince ?? this.data.user.proSince;
+                    this.data.user.proExpiresAt = remote.user?.proExpiresAt ?? this.data.user.proExpiresAt;
+                    this.data.user.productId = remote.user?.productId ?? this.data.user.productId;
+                    this.data.user.paymentProvider = remote.user?.paymentProvider ?? this.data.user.paymentProvider;
+                    this.data.user.paypalSubscriptionId = remote.user?.paypalSubscriptionId ?? this.data.user.paypalSubscriptionId;
+                }
                 this.syncOfflineLives();
                 // Re-intentar sincronizar el progreso recuperado con Firestore.
                 // El backup se eliminará en la próxima sesión solo cuando Firestore
@@ -332,13 +346,19 @@ class FirebaseDB {
         } catch (e) {
             const code = e?.code || 'unknown';
 
-            // permission-denied = regla rechazó la escritura (no reintentamos, es definitivo)
+            // permission-denied = regla rechazó la escritura (no reintentamos, es definitivo).
+            // IMPORTANTE: eliminar el backup local corrupto/obsoleto para romper el ciclo
+            // backup→restore→write-fail→nuevo-backup→reload→restore→...
+            // Luego recargar datos desde Firestore para que el usuario vea datos correctos.
             if (code === 'permission-denied') {
                 console.error(`[FirebaseDB] Write rechazado por Firestore Rules:`, e);
                 console.warn('[FirebaseDB] Datos que intentaron guardarse (user/stats):', {
                     user: this.data?.user,
                     stats: this.data?.stats
                 });
+                try { localStorage.removeItem(BACKUP_KEY); } catch (_) { /* ignorar */ }
+                // Recargar datos autoritativos desde Firestore
+                try { await this._loadFromFirestore(); } catch (_) { /* ya logueado */ }
                 return;
             }
 
