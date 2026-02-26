@@ -40,7 +40,12 @@
                     https://www.gstatic.com
                     https://*.cloudfunctions.net
                     https://*.stripe.com
+                    https://cdnjs.cloudflare.com
+                    https://netlearn.net
                     wss://*.firebaseio.com;
+        frame-src   'self'
+                    https://netlearn.net
+                    https://*.firebaseapp.com;
         object-src  'none';
         base-uri    'self';
         form-action 'self';
@@ -672,8 +677,14 @@
     </div>
 
     <!-- Footer -->
-    <footer class="app-footer">
-        <p>Desarrollado por <strong>Lama IT Solutions</strong></p>
+    <footer class="app-footer" style="display: flex; justify-content: center; margin-top: 2rem; padding: 1.5rem 0;">
+        <div
+            style="display: inline-flex; align-items: center; gap: 8px; background: var(--surface-bg); border: 1px solid var(--surface-border); border-radius: 30px; padding: 10px 24px; font-family: 'Nunito', Arial, sans-serif; font-size: 14px; color: var(--text-muted); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); transition: transform 0.3s ease;">
+            <span>Desarrollado por</span>
+            <strong
+                style="font-family: 'JetBrains Mono', ui-monospace, 'Courier New', monospace; font-size: 14px; color: var(--primary-color); font-weight: 800; letter-spacing: 0.5px; background: rgba(4, 159, 217, 0.1); padding: 4px 10px; border-radius: 8px;">Lama
+                IT Solutions</strong>
+        </div>
     </footer>
 
     <!-- ═══ Firebase SDK (compat) ══════════════════════════════════════════ -->
