@@ -9,11 +9,44 @@
 
 // --- User Interface ---
 
+// ── Indicador de sincronización ───────────────────────────────────────────────
+// Escucha los eventos que dispara _flushToFirestore para mostrar/ocultar el banner.
+window.addEventListener('netlearn:syncfailed', () => {
+    const banner = document.getElementById('sync-warning-banner');
+    if (banner) banner.style.display = 'flex';
+    const profileBtn = document.getElementById('profile-sync-btn');
+    if (profileBtn) profileBtn.style.display = 'inline-flex';
+});
+
+window.addEventListener('netlearn:syncsuccess', () => {
+    const banner = document.getElementById('sync-warning-banner');
+    if (banner) banner.style.display = 'none';
+    const profileBtn = document.getElementById('profile-sync-btn');
+    if (profileBtn) profileBtn.style.display = 'none';
+});
+
+/**
+ * Fuerza un reintento de sincronización con Firestore.
+ * @param {boolean} fromProfile - Si la llamada viene del perfil (feedback con Swal)
+ */
+async function forceSyncNow(fromProfile = false) {
+    const btn = document.getElementById(fromProfile ? 'profile-sync-btn' : 'sync-retry-btn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sincronizando...'; }
+    try {
+        await DB.forceSave();
+        // El evento netlearn:syncsuccess ocultará el banner automáticamente
+        if (fromProfile) showCustomAlert('¡Sincronizado!', 'Tu progreso se ha guardado correctamente.', 'success');
+    } catch (e) {
+        if (btn) { btn.disabled = false; btn.innerHTML = fromProfile ? '<i class="fas fa-sync-alt"></i> Sincronizar progreso' : '<i class="fas fa-sync-alt"></i> Reintentar'; }
+        if (fromProfile) showCustomAlert('Error', 'No se pudo sincronizar. Verifica tu conexión o desactiva el bloqueador de anuncios para netlearn.net.', 'warning');
+    }
+}
+
 /**
  * Actualiza el nombre de usuario en el header y en el mensaje de bienvenida.
  */
 function updateUserInterface() {
-    const name = DB.getUserName() || (auth.currentUser ? auth.currentUser.displayName : 'Usuario');
+    const name = DB.getUserName() || auth.currentUser?.displayName || 'Usuario';
 
     const headerName = document.getElementById('header-username');
     if (headerName) headerName.textContent = name;

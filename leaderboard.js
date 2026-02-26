@@ -42,7 +42,8 @@ async function showLeaderboard() {
         }
 
         const leaderboard = response.data.leaderboard;
-        renderLeaderboardModal(leaderboard);
+        const currentUserRank = response.data.currentUserRank || null;
+        renderLeaderboardModal(leaderboard, currentUserRank);
 
     } catch (error) {
         console.error('Error al cargar Leaderboard:', error);
@@ -58,9 +59,10 @@ async function showLeaderboard() {
 
 /**
  * Renderiza el modal final con la tabla de posiciones
- * @param {Array} users - Lista de usuarios devuelta por el servidor 
+ * @param {Array} users - Lista de usuarios devuelta por el servidor
+ * @param {Object|null} currentUserRank - Posición del usuario actual si está fuera del top 20
  */
-function renderLeaderboardModal(users) {
+function renderLeaderboardModal(users, currentUserRank = null) {
     if (!users || users.length === 0) {
         showCustomAlert('Ranking Vacío', 'Aún no hay usuarios con puntos. ¡Sé el primero!', 'info');
         return;
@@ -160,6 +162,22 @@ function renderLeaderboardModal(users) {
                 <div class="lb-list">
                     ${rowsHtml}
                 </div>
+                ${currentUserRank ? `
+                <div class="lb-your-rank">
+                    <div class="lb-your-rank-divider"><span>Tu posición</span></div>
+                    <div class="leaderboard-row row-current-user">
+                        <div class="lb-rank"><span class="rank-number">${currentUserRank.position}</span></div>
+                        <div class="lb-user">
+                            <div class="lb-avatar"><i class="fas fa-user-circle"></i></div>
+                            <div class="lb-name">
+                                ${typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(currentUserRank.name) : currentUserRank.name.replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+                                ${currentUserRank.isPro ? '<span class="lb-pro-badge" title="Usuario Pro"><i class="fas fa-crown"></i></span>' : ''}
+                            </div>
+                        </div>
+                        <div class="lb-points">${(currentUserRank.points ?? 0).toLocaleString()} pts</div>
+                    </div>
+                </div>` : ''}
+                ${currentUserRank ? '<p style="text-align:center;font-size:12px;color:var(--text-secondary);margin-top:8px;">* Tus puntos en tiempo real pueden ser más altos si tu conexión estaba interrumpida.</p>' : ''}
             </div>
         `,
         showConfirmButton: true,

@@ -333,18 +333,10 @@ async function submitRegister() {
     if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Crear cuenta'; }
 
     if (result.success) {
-        const loginResult = await DB.loginUser(email, password);
-        if (loginResult.success) {
-            handleSuccessfulLogin();
-        } else {
-            nameInput.value = emailInput.value = passwordInput.value = '';
-            if (confirmInput) confirmInput.value = '';
-            showLogin();
-            setTimeout(() => {
-                const li = document.getElementById('login-identifier');
-                if (li) li.value = email;
-            }, 100);
-        }
+        // El usuario ya está autenticado tras registerUser (createUserWithEmailAndPassword
+        // inicia sesión automáticamente). NO llamar loginUser() de nuevo — causaría
+        // un doble onAuthStateChanged y doble carga de Firestore.
+        handleSuccessfulLogin();
     } else {
         if (result.errorCode === 'EMAIL_EXISTS') {
             setRegHint('hint-email', 'Este correo ya está registrado', 'error');
@@ -756,6 +748,11 @@ function startLoadingSequence() {
 
     setTimeout(async () => {
         try {
+            // Esperar a que FirebaseDB termine de cargar datos desde Firestore.
+            // Sin esto, updateStatsDisplay() corre en paralelo con _loadFromFirestore()
+            // y pinta DEFAULT_DATA (0 puntos, sin lecciones) en lugar del progreso real.
+            await DB.waitForDataLoaded();
+
             // ── Gate: verificación de correo ──────────────────────────────
             if (auth.currentUser && !auth.currentUser.emailVerified) {
                 try { await auth.currentUser.reload(); } catch (_) { /* ignorar */ }
@@ -778,6 +775,7 @@ function startLoadingSequence() {
 
             DB.updateStreak();
             updateStatsDisplay();
+            renderLessonList();
 
             loadingView.classList.add('fade-out');
             setTimeout(() => {

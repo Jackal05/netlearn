@@ -96,6 +96,53 @@ body {
     margin: 0 auto;
 }
 
+/* ── Banner de sincronización pendiente ─────────────────────────────────── */
+.sync-warning-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    border-radius: 10px;
+    padding: 10px 16px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: #92400e;
+    flex-wrap: wrap;
+}
+
+.dark-mode .sync-warning-banner {
+    color: #fcd34d;
+    background: rgba(245, 158, 11, 0.08);
+    border-color: rgba(245, 158, 11, 0.3);
+}
+
+.sync-warning-banner i.fa-exclamation-triangle {
+    color: #f59e0b;
+    flex-shrink: 0;
+}
+
+.sync-warning-banner span { flex: 1; min-width: 180px; }
+
+.sync-warning-banner button {
+    background: #f59e0b;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.2s, transform 0.15s;
+    white-space: nowrap;
+}
+
+.sync-warning-banner button:hover { background: #d97706; transform: translateY(-1px); }
+.sync-warning-banner button:disabled { opacity: 0.6; cursor: default; transform: none; }
+
 .header {
     background: rgba(255, 255, 255, 0.85);
     /* Glassmorphism light */
@@ -4643,6 +4690,31 @@ select,
 .row-current-user {
     border: 2px solid var(--primary-color);
     background: rgba(4, 159, 217, 0.05);
+}
+
+/* ── Tu posición (fuera del top 20) ──────────────────────── */
+.lb-your-rank {
+    margin-top: 12px;
+}
+
+.lb-your-rank-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.lb-your-rank-divider::before,
+.lb-your-rank-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-color, rgba(150,150,170,0.25));
 }
 
 .lb-rank {

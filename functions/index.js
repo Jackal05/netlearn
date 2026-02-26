@@ -265,7 +265,7 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
 //  El servidor es la única fuente de verdad para esta métrica.
 // ═════════════════════════════════════════════════════════════════════════════
 
-exports.syncStreak = onCall({ region: 'us-central1', cors: ['https://netlearn.net', 'https://netlearn-net-f0a15.web.app', 'http://localhost:5500', 'http://127.0.0.1:5500'] }, async (request) => {
+exports.syncStreak = onCall({ region: 'us-central1', cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
     }
@@ -1356,7 +1356,6 @@ exports.getLeaderboard = onCall({ region: 'us-central1', cors: ['https://netlear
     try {
         const uid = request.auth ? request.auth.uid : null;
 
-        // Rate limiting genérico para evitar abuso (máximo 15 pets por minuto por IP/Usuario)
         const rateKey = uid ? `leaderboard:${uid}` : `leaderboard:anon`;
         await assertRateLimit(rateKey, 15, 60);
 
@@ -1367,26 +1366,54 @@ exports.getLeaderboard = onCall({ region: 'us-central1', cors: ['https://netlear
             .get();
 
         const leaderboard = [];
+        let currentUserInTop20 = false;
 
         usersSnapshot.forEach(doc => {
             const data = doc.data();
             const stats = data.stats || {};
             const user = data.user || {};
+            const isCurrentUser = uid === doc.id;
+            if (isCurrentUser) currentUserInTop20 = true;
 
             leaderboard.push({
                 uid: doc.id,
                 name: user.name || 'Usuario Anónimo',
-                points: stats.points ?? 0,   // BUG FIX: stats.points puede ser undefined en docs legacy
+                points: stats.points ?? 0,
                 isPro: user.plan === 'pro',
-                isCurrentUser: uid === doc.id
+                isCurrentUser
             });
         });
 
-        return { success: true, leaderboard };
+        // Si el usuario autenticado no está en el top 20, obtener su posición real
+        let currentUserRank = null;
+        if (uid && !currentUserInTop20) {
+            try {
+                const userSnap = await db.collection('users').doc(uid).get();
+                if (userSnap.exists) {
+                    const userData = userSnap.data();
+                    const userPoints = userData.stats?.points ?? 0;
+
+                    // Contar cuántos usuarios tienen más puntos para calcular la posición
+                    const aboveSnap = await db.collection('users')
+                        .where('stats.points', '>', userPoints)
+                        .get();
+
+                    currentUserRank = {
+                        uid,
+                        name: userData.user?.name || 'Tú',
+                        points: userPoints,
+                        isPro: userData.user?.plan === 'pro',
+                        isCurrentUser: true,
+                        position: aboveSnap.size + 1
+                    };
+                }
+            } catch (e) {
+                console.warn('No se pudo calcular la posición del usuario:', e.message);
+            }
+        }
+
+        return { success: true, leaderboard, currentUserRank };
     } catch (e) {
-        // BUG FIX: re-lanzar HttpsError tal cual para preservar el código original.
-        // Sin esto, resource-exhausted (rate limit) llegaba al cliente como 'internal'
-        // y el mensaje específico nunca se mostraba.
         if (e instanceof HttpsError) throw e;
         console.error('Error obteniendo leaderboard:', e);
         throw new HttpsError('internal', 'Error obteniendo la tabla de líderes.');

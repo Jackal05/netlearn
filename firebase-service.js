@@ -62,10 +62,14 @@ const functions = firebase.functions();
 class FirebaseDB {
     constructor() {
         this.data = this._deepCopy(DEFAULT_DATA);
-        this._uid = null;          // UID del usuario autenticado
-        this._ready = false;         // true cuando los datos están cargados
+        this._uid = null;
+        this._ready = false;
         this._onReadyCallbacks = [];
-        this._saveTimer = null;       // Debounce timer para escrituras Firestore
+        this._saveTimer = null;
+        this._loginListeners = [];   // Callbacks que esperan datos de usuario cargados
+        this._fullyLoaded = false;   // true SOLO después de Firestore + backup recovery
+        this._dataLoadedPromise = Promise.resolve();
+        this._dataLoadedResolve = null;
 
         // Escucha cambios de autenticación
         auth.onAuthStateChanged(user => this._handleAuthChange(user));
@@ -88,6 +92,24 @@ class FirebaseDB {
 
     // ───────────── Init helpers ─────────────
 
+    /**
+     * Devuelve una Promise que se resuelve cuando los datos del usuario logueado
+     * ya están cargados desde Firestore (incluyendo recuperación de backup).
+     *
+     * - Si el usuario ya está cargado (\_uid !== null), resuelve inmediatamente.
+     * - Si \_handleAuthChange(user) aún no ha disparado, espera hasta que lo haga.
+     *   Esto cubre la race condition del login: loginUser() puede retornar antes
+     *   de que Firebase dispare onAuthStateChanged.
+     */
+    waitForDataLoaded() {
+        // _fullyLoaded se activa SOLO al final de _handleAuthChange, después de
+        // que Firestore y el backup recovery completaron — no al asignar _uid.
+        if (this._fullyLoaded) return Promise.resolve();
+        return new Promise(resolve => {
+            this._loginListeners.push(resolve);
+        });
+    }
+
     /** Ejecuta cb cuando el estado de auth y los datos estén listos. */
     onReady(cb) {
         if (this._ready) {
@@ -104,30 +126,77 @@ class FirebaseDB {
     }
 
     async _handleAuthChange(user) {
+        this._fullyLoaded = false;   // Resetear al inicio de cada ciclo de auth
+        this._dataLoadedPromise = new Promise(r => { this._dataLoadedResolve = r; });
+
         if (user) {
             this._uid = user.uid;
             try {
                 await this._loadFromFirestore();
 
+                // Reparar documento corrupto: campos null que invalidan las Firestore Rules.
+                // Esto ocurre cuando onUserCreated falla durante el registro y el documento
+                // queda incompleto. El cliente lo repara silenciosamente en el siguiente login.
+                if (!this.data.user.name) {
+                    let fallback = (user.email || '').split('@')[0]
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_-]/g, '_')
+                        .slice(0, 28);
+                    // Garantizar mínimo 3 chars (regla Firestore)
+                    if (fallback.length < 3) fallback = `user_${user.uid.slice(0, 6)}`;
+                    this.data.user.name = fallback;
+                    console.warn(`[FirebaseDB] user.name era null, reparado a "${this.data.user.name}"`);
+                }
+                if (!this.data.user.email && user.email) {
+                    this.data.user.email = user.email;
+                    console.warn(`[FirebaseDB] user.email era null, reparado`);
+                }
+                if (!this.data.user.joinedDate) {
+                    this.data.user.joinedDate = this.data.user.proSince || Date.now();
+                    console.warn(`[FirebaseDB] user.joinedDate era null, reparado`);
+                }
+
                 // Update last login timestamp
                 this.data.user.lastLogin = Date.now();
-
-                // NOTA: NO modificar user.plan desde el cliente — las Firestore Rules bloquean
-                // cambios de user.plan desde el cliente (solo Admin SDK puede escribirlo).
-                // El downgrade real lo ejecuta la Cloud Function checkExpiredSubscriptions (diaria).
-                // Para la UI, isPro() ya verifica proExpiresAt internamente y devuelve false si expiró.
                 this._scheduleSave();
             } catch (e) {
-                console.error('Error crítico cargando datos, cerrando sesión:', e);
-                await auth.signOut();
-                this._uid = null;
-                this.data = this._deepCopy(DEFAULT_DATA);
+                // NO cerrar sesión por un error de red/permisos al cargar.
+                // Usar el backup de localStorage como fallback para no perder el progreso.
+                // El usuario sigue autenticado — en el próximo intento de sync los datos se recuperarán.
+                console.error('[FirebaseDB] Error cargando datos, usando backup local:', e);
+                const backup = this._loadBackupFromStorage();
+                if (backup && backup._uid === this._uid) {
+                    const { _uid, _savedAt, ...backupData } = backup;
+                    // Solo restaurar stats y progress del backup; los campos de
+                    // identidad (name, email, plan, etc.) no se tocan para evitar
+                    // que null en el backup rompa las Firestore Rules en el siguiente write.
+                    if (backupData.stats)    this.data.stats    = { ...this.data.stats,    ...backupData.stats };
+                    if (backupData.progress) this.data.progress = { ...this.data.progress, ...backupData.progress };
+                    this.syncOfflineLives();
+                }
+                // Intentar guardar de nuevo con backoff para cuando se restaure la conexión
+                setTimeout(() => this._flushToFirestore(), 3000);
             }
         } else {
             this._uid = null;
             this.data = this._deepCopy(DEFAULT_DATA);
         }
         this._markReady();
+        // Marcar como completamente cargado y notificar listeners
+        // SOLO si hay usuario — un logout no debe desbloquear la UI de loading.
+        if (user) {
+            this._fullyLoaded = true;
+            if (this._loginListeners.length > 0) {
+                this._loginListeners.forEach(r => r());
+                this._loginListeners = [];
+            }
+        } else {
+            this._fullyLoaded = false;
+        }
+        if (this._dataLoadedResolve) {
+            this._dataLoadedResolve();
+            this._dataLoadedResolve = null;
+        }
     }
 
     // ───────────── Firestore sync ─────────────
@@ -247,8 +316,14 @@ class FirebaseDB {
             if (!ref) return;
             // Usar merge: true para no sobreescribir campos actualizados por Cloud Functions (ej. racha, plan)
             await ref.set(this.data, { merge: true });
-            // Write exitoso — el respaldo local ya está cubierto por Firestore.
-            this._saveBackupToStorage(); // actualizar _savedAt del backup al momento del éxito
+            // Write exitoso — Firestore es ahora la fuente de verdad.
+            // Eliminar el backup local: ya no es necesario y evita que el loop de
+            // "restore from backup" corra en cada login cuando Firestore está al día.
+            // (Si el usuario sigue navegando y ocurren nuevos writes, _scheduleSave()
+            // creará un nuevo backup para esa nueva actividad).
+            try { localStorage.removeItem(BACKUP_KEY); } catch (_) { /* ignorar */ }
+            // Notificar a la UI que la sincronización fue exitosa
+            window.dispatchEvent(new CustomEvent('netlearn:syncsuccess'));
         } catch (e) {
             const code = e?.code || 'unknown';
 
@@ -272,6 +347,8 @@ class FirebaseDB {
             } else {
                 console.error(`[FirebaseDB] No se pudo guardar en Firestore tras ${MAX_RETRIES} intentos (${code}). ` +
                     'El progreso está respaldado en localStorage.');
+                // Notificar a la UI para que muestre el aviso de sync pendiente
+                window.dispatchEvent(new CustomEvent('netlearn:syncfailed'));
             }
         }
     }
