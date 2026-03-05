@@ -4946,6 +4946,450 @@ select,
     color: var(--text-color) !important;
 }
 
+/* ============================================================
+   ACHIEVEMENTS — SISTEMA DE LOGROS REDISEÑADO
+   ============================================================ */
+
+/* ── Modal header ────────────────────────────────────────────────────────── */
+.achievements-modal-container {
+    position: relative;
+    padding: 0;
+}
+
+.achievements-modal-header {
+    text-align: center;
+    padding: 28px 28px 0;
+}
+
+.achievements-modal-title {
+    font-size: clamp(20px, 4vw, 24px);
+    font-weight: 900;
+    color: var(--heading-color);
+    margin: 0 0 6px;
+    text-align: center;
+}
+
+.achievements-modal-title span {
+    color: #f59e0b;
+}
+
+.achievements-modal-header p {
+    color: var(--text-muted);
+    font-size: 13.5px;
+    margin: 0;
+}
+
+/* ── Progress summary bar ────────────────────────────────────────────────── */
+.achievements-progress-summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    margin: 16px 24px;
+    padding: 14px 20px;
+    background: var(--surface-bg);
+    border-radius: 16px;
+    border: 1px solid var(--surface-border);
+}
+
+.ach-prog-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.ach-prog-value {
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--heading-color);
+    font-family: 'Nunito', sans-serif;
+    line-height: 1;
+}
+
+.ach-prog-value--alert {
+    color: #00C8FF;
+}
+
+.ach-prog-label {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    font-weight: 700;
+}
+
+.ach-prog-divider {
+    width: 1px;
+    height: 36px;
+    background: var(--surface-border);
+    opacity: 0.7;
+    flex-shrink: 0;
+}
+
+/* ── Scrollable list ─────────────────────────────────────────────────────── */
+.achievements-list {
+    max-height: 58vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+/* ── Base card ───────────────────────────────────────────────────────────── */
+.ach-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    border: 1.5px solid var(--surface-border);
+    background: var(--surface-bg);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+/* ── Locked state ────────────────────────────────────────────────────────── */
+.ach-card--locked {
+    opacity: 0.6;
+}
+
+.ach-card--locked .ach-icon-wrap {
+    filter: grayscale(1);
+}
+
+.ach-card--locked:hover {
+    transform: translateY(-1px);
+}
+
+/* ── Claimable state — glowing border + shimmer ──────────────────────────── */
+.ach-card--claimable {
+    border-color: rgba(0, 200, 255, 0.45);
+    background: linear-gradient(135deg, var(--surface-bg) 0%, rgba(0, 200, 255, 0.04) 100%);
+    box-shadow: 0 0 0 1px rgba(0, 200, 255, 0.15), 0 4px 20px rgba(0, 200, 255, 0.1);
+}
+
+.ach-card--claimable::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 55%;
+    height: 100%;
+    background: linear-gradient(
+        to right,
+        transparent,
+        rgba(0, 200, 255, 0.07),
+        transparent
+    );
+    transform: skewX(-18deg);
+    animation: ach-shine 3.5s ease-in-out infinite;
+    pointer-events: none;
+}
+
+@keyframes ach-shine {
+    0%   { left: -120%; }
+    40%  { left: 160%;  }
+    100% { left: 160%;  }
+}
+
+.ach-card--claimable:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 1px rgba(0, 200, 255, 0.3), 0 8px 24px rgba(0, 200, 255, 0.18);
+}
+
+.ach-card--claimable:hover .ach-icon-wrap {
+    transform: scale(1.08) rotate(-4deg);
+}
+
+/* ── Claimed state ───────────────────────────────────────────────────────── */
+.ach-card--claimed {
+    border-color: rgba(16, 185, 129, 0.25);
+    background: linear-gradient(135deg, var(--surface-bg) 0%, rgba(16, 185, 129, 0.03) 100%);
+    opacity: 0.72;
+}
+
+/* ── Icon wrapper ────────────────────────────────────────────────────────── */
+.ach-icon-wrap {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: var(--card-bg);
+    border: 1.5px solid var(--surface-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    flex-shrink: 0;
+    transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.ach-card--claimable .ach-icon-wrap {
+    background: rgba(0, 200, 255, 0.07);
+    border-color: rgba(0, 200, 255, 0.28);
+    box-shadow: 0 4px 12px rgba(0, 200, 255, 0.14);
+}
+
+.ach-card--claimed .ach-icon-wrap {
+    background: rgba(16, 185, 129, 0.07);
+    border-color: rgba(16, 185, 129, 0.22);
+}
+
+/* ── Body text ───────────────────────────────────────────────────────────── */
+.ach-body {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+}
+
+.ach-title {
+    font-weight: 800;
+    font-size: 15px;
+    color: var(--heading-color);
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ach-desc {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.ach-reward-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 7px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    background: rgba(0, 200, 255, 0.1);
+    border: 1px solid rgba(0, 200, 255, 0.22);
+    font-size: 11px;
+    font-weight: 700;
+    color: #00C8FF;
+    letter-spacing: 0.3px;
+}
+
+.ach-card--locked .ach-reward-pill {
+    background: var(--surface-bg);
+    border-color: var(--surface-border);
+    color: var(--text-muted);
+}
+
+.ach-card--claimed .ach-reward-pill {
+    background: rgba(16, 185, 129, 0.08);
+    border-color: rgba(16, 185, 129, 0.2);
+    color: #10b981;
+}
+
+/* ── Action column ───────────────────────────────────────────────────────── */
+.ach-action {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 110px;
+}
+
+/* ── Status pills ────────────────────────────────────────────────────────── */
+.ach-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ach-status--claimed {
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    color: #10b981;
+}
+
+.ach-status--locked {
+    background: var(--surface-bg);
+    border: 1px solid var(--surface-border);
+    color: var(--text-muted);
+}
+
+/* ── Claim button ────────────────────────────────────────────────────────── */
+.ach-btn-claim {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 16px;
+    background: linear-gradient(135deg, #00C8FF 0%, #0284c7 100%);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    box-shadow: 0 4px 14px rgba(0, 200, 255, 0.38);
+    font-family: 'Nunito', sans-serif;
+    white-space: nowrap;
+    animation: ach-pulse-btn 2.5s ease-in-out infinite;
+}
+
+@keyframes ach-pulse-btn {
+    0%, 100% { box-shadow: 0 4px 14px rgba(0, 200, 255, 0.38); }
+    50%       { box-shadow: 0 6px 22px rgba(0, 200, 255, 0.6);  }
+}
+
+.ach-btn-claim:hover {
+    transform: translateY(-2px) scale(1.05);
+    box-shadow: 0 8px 24px rgba(0, 200, 255, 0.55);
+    animation: none;
+}
+
+.ach-btn-claim:active {
+    transform: scale(0.95);
+}
+
+/* ── Claim reward popup ──────────────────────────────────────────────────── */
+.ach-claim-popup {
+    border-radius: 28px !important;
+    padding: 0 !important;
+    max-width: 360px !important;
+    overflow: visible !important;
+}
+
+.ach-claim-popup-body {
+    text-align: center;
+    padding: 32px 24px 8px;
+}
+
+.ach-claim-icon-wrap {
+    width: 88px;
+    height: 88px;
+    margin: 0 auto 18px;
+    background: linear-gradient(135deg, rgba(0, 200, 255, 0.12) 0%, rgba(2, 132, 199, 0.12) 100%);
+    border: 2px solid rgba(0, 200, 255, 0.32);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    animation: ach-icon-pop 0.55s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+@keyframes ach-icon-pop {
+    from { transform: scale(0) rotate(-20deg); opacity: 0; }
+    to   { transform: scale(1) rotate(0deg);  opacity: 1; }
+}
+
+.ach-claim-title {
+    font-size: 20px;
+    font-weight: 900;
+    color: var(--heading-color);
+    margin-bottom: 4px;
+}
+
+.ach-claim-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.ach-claim-desc {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.5;
+    margin-bottom: 18px;
+}
+
+.ach-claim-reward-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 28px;
+    background: linear-gradient(135deg, rgba(0, 200, 255, 0.12) 0%, rgba(2, 132, 199, 0.12) 100%);
+    border: 1.5px solid rgba(0, 200, 255, 0.32);
+    border-radius: 24px;
+    font-size: 22px;
+    font-weight: 900;
+    color: #00C8FF;
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 6px;
+}
+
+.ach-btn-confirm {
+    background: linear-gradient(135deg, #00C8FF 0%, #0284c7 100%) !important;
+    border: none !important;
+    border-radius: 14px !important;
+    padding: 12px 28px !important;
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    font-family: 'Nunito', sans-serif !important;
+    box-shadow: 0 6px 18px rgba(0, 200, 255, 0.4) !important;
+    transition: transform 0.2s, box-shadow 0.2s !important;
+}
+
+.ach-btn-confirm:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 10px 26px rgba(0, 200, 255, 0.55) !important;
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+@media (max-width: 480px) {
+    .achievements-modal-header {
+        padding: 20px 20px 0;
+    }
+
+    .achievements-progress-summary {
+        margin: 12px 16px;
+        gap: 14px;
+        padding: 12px 14px;
+    }
+
+    .ach-prog-value {
+        font-size: 18px;
+    }
+
+    .achievements-list {
+        padding: 6px 14px 16px;
+    }
+
+    .ach-card {
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px 12px;
+    }
+
+    .ach-action {
+        width: 100%;
+        min-width: unset;
+        justify-content: flex-end;
+    }
+
+    .ach-icon-wrap {
+        width: 44px;
+        height: 44px;
+        font-size: 22px;
+        border-radius: 12px;
+    }
+
+    .ach-title {
+        font-size: 14px;
+    }
+
+    .ach-claim-popup {
+        max-width: 94vw !important;
+    }
+}
+}
+
 /* ══════════════════════════════════════════════════════════════════════════
    RESPONSIVE BREAKPOINTS — SISTEMA COMPLETO
    ══════════════════════════════════════════════════════════════════════════ */

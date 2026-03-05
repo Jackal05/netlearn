@@ -93,46 +93,62 @@ function showAchievementsModal() {
     const progress = DB.data.progress || { completedLessons: [], unlockedModules: [] };
     const claimed = DB.getClaimedAchievements() || [];
 
+    const totalClaimed    = ACHIEVEMENTS.filter(a => claimed.includes(a.id)).length;
+    const totalClaimable  = ACHIEVEMENTS.filter(a => !claimed.includes(a.id) && a.condition(stats, progress)).length;
+
     let htmlContent = `
         <div class="achievements-modal-container">
             <button class="modal-close-btn" onclick="Swal.close()" aria-label="Cerrar">&times;</button>
-            <div class="store-header">
-                <h2>Tus <span style="color: #f59e0b;">Logros</span> 🏆</h2>
-                <p>Cumple metas para ganar abundantes Nodos gratis.</p>
+            <div class="achievements-modal-header">
+                <h2 class="achievements-modal-title">Tus <span>Logros</span> 🏆</h2>
+                <p>Cumple metas para ganar Nodos gratis.</p>
             </div>
-            <div class="achievements-list" style="max-height: 60vh; overflow-y: auto; padding: 10px; margin-top: 15px;">
+            <div class="achievements-progress-summary">
+                <div class="ach-prog-item">
+                    <span class="ach-prog-value">${totalClaimed}</span>
+                    <span class="ach-prog-label">Obtenidos</span>
+                </div>
+                <div class="ach-prog-divider"></div>
+                <div class="ach-prog-item">
+                    <span class="ach-prog-value ach-prog-value--alert">${totalClaimable}</span>
+                    <span class="ach-prog-label">Por reclamar</span>
+                </div>
+                <div class="ach-prog-divider"></div>
+                <div class="ach-prog-item">
+                    <span class="ach-prog-value">${ACHIEVEMENTS.length}</span>
+                    <span class="ach-prog-label">Totales</span>
+                </div>
+            </div>
+            <div class="achievements-list">
     `;
 
     ACHIEVEMENTS.forEach(ach => {
         const isCompleted = ach.condition(stats, progress);
-        const isClaimed = claimed.includes(ach.id);
+        const isClaimed   = claimed.includes(ach.id);
 
+        let cardClass  = 'ach-card';
         let statusHtml = '';
-        let cardStyle = 'background: var(--surface-bg); border: 1px solid var(--surface-border); box-shadow: 0 4px 6px rgba(0,0,0,0.05);';
 
         if (isClaimed) {
-            statusHtml = `<div style="font-weight: bold; color: #10b981; font-size: 14px;"><i class="fas fa-check-circle"></i> Completado</div>`;
-            cardStyle += ' opacity: 0.7; border-color: #10b981;';
+            cardClass  += ' ach-card--claimed';
+            statusHtml  = `<span class="ach-status ach-status--claimed"><i class="fas fa-check-circle"></i> Obtenido</span>`;
         } else if (isCompleted) {
-            statusHtml = `<button class="button primary" style="padding: 8px 16px; font-size: 13px; font-weight: bold; animation: pulse 2s infinite;" onclick="claimReward('${ach.id}')">Reclamar +${ach.reward}</button>`;
-            cardStyle += ' border-color: #00C8FF; box-shadow: 0 0 15px rgba(0, 200, 255, 0.2);';
+            cardClass  += ' ach-card--claimable';
+            statusHtml  = `<button class="ach-btn-claim" onclick="claimReward('${ach.id}')"><i class="fas fa-gem"></i> +${ach.reward}</button>`;
         } else {
-            statusHtml = `<div style="color: var(--text-muted); font-size: 13px; display:flex; align-items:center; gap:5px;"><i class="fas fa-lock" style="font-size:11px;"></i> Incompleto</div>`;
+            cardClass  += ' ach-card--locked';
+            statusHtml  = `<span class="ach-status ach-status--locked"><i class="fas fa-lock"></i> Pendiente</span>`;
         }
 
         htmlContent += `
-            <div style="${cardStyle} border-radius: 12px; padding: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 15px; transition: transform 0.2s ease;">
-                <div style="font-size: 32px; width: 50px; text-align: center; ${!isCompleted && !isClaimed ? 'filter: grayscale(100%) opacity(50%);' : ''}">
-                    ${ach.icon}
+            <div class="${cardClass}">
+                <div class="ach-icon-wrap">${ach.icon}</div>
+                <div class="ach-body">
+                    <div class="ach-title">${ach.title}</div>
+                    <div class="ach-desc">${ach.description}</div>
+                    <span class="ach-reward-pill"><i class="fas fa-gem"></i> +${ach.reward} Nodos</span>
                 </div>
-                <div style="flex: 1; text-align: left;">
-                    <div style="font-weight: 800; font-size: 16px; color: var(--heading-color); margin-bottom: 2px;">${ach.title}</div>
-                    <div style="font-size: 13px; color: var(--text-muted); line-height: 1.3;">${ach.description}</div>
-                    <div style="margin-top: 6px; font-size: 12px; font-weight: 700; color: #00C8FF;"><i class="fas fa-gem"></i> +${ach.reward} Nodos</div>
-                </div>
-                <div style="min-width: 100px; text-align: right;">
-                    ${statusHtml}
-                </div>
+                <div class="ach-action">${statusHtml}</div>
             </div>
         `;
     });
@@ -143,7 +159,7 @@ function showAchievementsModal() {
         html: htmlContent,
         showConfirmButton: false,
         showCloseButton: false,
-        width: '600px',
+        width: '580px',
         background: 'var(--card-bg)',
         color: 'var(--text-color)',
         customClass: { popup: 'swal-themed achievements-popup' }
@@ -156,17 +172,26 @@ function claimReward(id) {
 
     if (DB.claimAchievement(id, ach.reward)) {
         Swal.fire({
-            title: '¡Felicidades!',
             html: `
-                <div style="font-size: 50px; margin-bottom: 15px; animation: bounce 1s ease;">${ach.icon}</div>
-                <p>Acabas de reclamar <strong>${ach.reward} Nodos</strong> por el logro: <br><b style="color:var(--heading-color);">${ach.title}</b></p>
+                <div class="ach-claim-popup-body">
+                    <div class="ach-claim-icon-wrap">${ach.icon}</div>
+                    <div class="ach-claim-title">¡Logro desbloqueado!</div>
+                    <div class="ach-claim-name">${ach.title}</div>
+                    <div class="ach-claim-desc">${ach.description}</div>
+                    <div class="ach-claim-reward-badge">
+                        <i class="fas fa-gem"></i>
+                        <span>+${ach.reward} Nodos</span>
+                    </div>
+                </div>
             `,
-            icon: 'success',
-            confirmButtonText: 'Genial',
-            confirmButtonColor: '#00C8FF',
+            showConfirmButton: true,
+            confirmButtonText: '¡Genial! 🎉',
             background: 'var(--card-bg)',
             color: 'var(--text-color)',
-            customClass: { popup: 'swal-themed' }
+            customClass: {
+                popup: 'swal-themed ach-claim-popup',
+                confirmButton: 'ach-btn-confirm'
+            }
         }).then(() => {
             updateStatsDisplay();
             // Re-renderizar el modal abierto para que el botón desaparezca
