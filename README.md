@@ -43,10 +43,19 @@
 - **Cancelación de suscripción** — Directamente desde el perfil
 - **Expiración automática** — Cron diario que baja a Free los planes vencidos
 
-### 🎨 Diseño
+### � Logros
+- **Sistema de logros completo** — 10+ logros desbloqueables por condiciones de juego
+- **Recompensas reclamables** — Los logros otorgan nodos al ser reclamados manualmente
+- **Modal premium** — Listado con tarjetas animadas, barra de progreso (reclamados / por reclamar / total)
+- **Popup de recompensa** — Animación de ícono pop + badge de nodos obtenidos
+- **Estados visuales** — Bloqueado, reclamable (shimmer animado) y reclamado
+
+### 🎨 Diseño y Responsivididad
+- **100% responsive** — Optimizado para 360px hasta 1440px+ con breakpoints dedicados
+- **Tipografía fluida** — `clamp()` en todos los textos clave para escala perfecta entre dispositivos
 - **Modo oscuro completo** — Variables CSS en todos los componentes, toggle persistente
 - **Glassmorphism** — Header y tarjetas con backdrop-filter
-- **SweetAlert2** — Todos los modales respetan el modo oscuro
+- **SweetAlert2** — Todos los modales respetan el modo oscuro y el viewport
 - **PWA** — Web App Manifest con iconos y soporte standalone
 
 ---
@@ -57,7 +66,7 @@
 netlearn/
 ├── index.html              # Página principal (SPA)
 ├── reset-password.html     # Reset de contraseña y verificación de email
-├── styles.css              # Sistema de diseño completo (~4,800 líneas)
+├── styles.css              # Sistema de diseño completo (~5,400 líneas)
 ├── login.css               # Estilos específicos del formulario de login/registro
 ├── firebase-config.js      # Inicialización Firebase + variables globales (auth, db)
 ├── firebase-service.js     # Clase FirebaseDB: cache en memoria, sync Firestore, auth, CFs
@@ -225,7 +234,9 @@ firebase deploy
 | **Lecciones** | 15 |
 | **Ejercicios** | 150+ |
 | **Preguntas Placement** | 20 |
-| **Líneas CSS** | ~4,800 |
+| **Líneas CSS** | ~5,400 |
+| **Breakpoints** | 6 (360 / 480 / 768 / 1024 / 1280 / 1440px) |
+| **Logros** | 10+ |
 
 ---
 
@@ -244,13 +255,15 @@ firebase deploy
 - [x] Cambio de nombre con sistema de costo en nodos
 - [x] Rate limiting con ventana deslizante en todas las CFs sensibles
 - [x] Protección anti-replay en pagos
+- [x] Sistema de logros con recompensas reclamables y modal premium
+- [x] Diseño 100% responsive con `clamp()` y breakpoints 360–1440px
 
 ### Próximo
 - [ ] DOMPurify aplicado al contenido de teoría (HTML dinámico de lecciones)
 - [ ] Nuevos tipos de ejercicios (drag & drop, matching)
-- [ ] Sistema de logros/badges
 - [ ] Service Worker (PWA offline)
 - [ ] Gráficos de progreso (Chart.js)
+- [ ] Notificaciones push para rachas y logros
 
 ---
 
