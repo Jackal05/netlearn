@@ -76,17 +76,22 @@
     --node-shadow: rgba(0, 100, 150, 0.5);
 }
 
+html {
+    overflow-x: hidden;
+}
+
 body {
     font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
     min-height: 100vh;
-    padding: 20px;
+    padding: clamp(8px, 2.5vw, 20px);
     color: var(--text-color);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     transition: background 0.5s ease;
     margin: 0;
+    overflow-x: hidden;
     /* Asegurar que no haya márgenes que causen scroll innecesario */
 }
 
@@ -94,6 +99,7 @@ body {
     max-width: 1100px;
     /* Increased from 900px to fit all stats */
     margin: 0 auto;
+    width: 100%;
 }
 
 /* ── Banner de sincronización pendiente ─────────────────────────────────── */
@@ -425,7 +431,7 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
 
 .stat-value {
     font-family: 'Nunito', sans-serif;
-    font-size: 20px;
+    font-size: clamp(15px, 2.5vw, 20px);
     font-weight: 800;
     color: var(--text-color) !important;
     line-height: 1;
@@ -441,13 +447,23 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
     letter-spacing: 0.5px;
 }
 
+/* Separador visual en la barra de estadísticas del header */
+.stats-separator {
+    width: 2px;
+    height: 28px;
+    background: var(--surface-border);
+    border-radius: 2px;
+    opacity: 0.5;
+    flex-shrink: 0;
+}
+
 .main-content {
     background: var(--card-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--card-border);
     border-radius: 15px;
-    padding: 40px;
+    padding: clamp(20px, 4vw, 40px);
     margin-top: 0;
     box-shadow: 0 8px 32px var(--card-shadow);
     min-height: 500px;
@@ -695,7 +711,7 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
 
 /* Título de la lección */
 .lesson-title {
-    font-size: 18px;
+    font-size: clamp(14px, 2.5vw, 18px);
     font-weight: 700;
     color: var(--heading-color);
     /* Dark Blue Text */
@@ -822,7 +838,7 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
 }
 
 .question {
-    font-size: 24px;
+    font-size: clamp(18px, 3vw, 24px);
     font-weight: bold;
     color: var(--text-color);
     margin-bottom: 30px;
@@ -939,11 +955,11 @@ body:not(.dark-mode) .sun-and-moon>.moon>circle {
 /* Título de sección (Roadmap) */
 h2 {
     font-family: 'Nunito', sans-serif;
-    font-size: 32px;
+    font-size: clamp(20px, 4vw, 32px);
     font-weight: 700;
     color: var(--heading-color);
     text-align: center;
-    margin-bottom: 40px;
+    margin-bottom: clamp(20px, 4vw, 40px);
 }
 
 /* Ajustes a tarjetas pendientes (Available/Pending) */
@@ -1700,13 +1716,14 @@ h2 {
 
 .login-card-container {
     max-width: 350px;
+    width: calc(100% - 40px); /* Evita overflow en pantallas pequeñas */
     background: #F8F9FD;
     background: linear-gradient(0deg, rgb(255, 255, 255) 0%, rgb(244, 247, 251) 100%);
     border-radius: 40px;
     padding: 25px 35px;
     border: 5px solid rgb(255, 255, 255);
     box-shadow: rgba(133, 189, 215, 0.8784313725) 0px 30px 30px -20px;
-    margin: 20px;
+    margin: 20px auto;
     text-align: center;
     /* Centering content */
     animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
@@ -1959,7 +1976,7 @@ h2 {
 }
 
 .question-text {
-    font-size: 20px;
+    font-size: clamp(15px, 2.5vw, 20px);
     color: #1B3B5F;
     margin-bottom: 25px;
     font-weight: 600;
@@ -2125,6 +2142,10 @@ h2 {
         margin-right: 0;
     }
 
+    .stats-separator {
+        display: none;
+    }
+
     .stat {
         flex: 1 1 calc(50% - 8px);
         min-width: 0;
@@ -2164,7 +2185,8 @@ h2 {
 
     /* ── Login ── */
     .login-card-container {
-        width: 92%;
+        width: calc(100% - 24px);
+        margin: 12px auto;
         padding: 24px 20px;
         border-radius: 20px;
     }
@@ -4922,4 +4944,82 @@ select,
 .dark-mode .premium-close-btn:hover,
 .dark-mode .checkout-close-btn:hover {
     color: var(--text-color) !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   RESPONSIVE BREAKPOINTS — SISTEMA COMPLETO
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 360px: Teléfonos muy pequeños ─────────────────────────────────────── */
+@media (max-width: 360px) {
+    body {
+        padding: 6px;
+    }
+
+    .header {
+        padding: 8px 10px;
+        gap: 8px;
+        border-radius: 12px;
+    }
+
+    .logo-img {
+        height: 36px;
+    }
+
+    .main-content {
+        padding: 12px;
+        border-radius: 12px;
+    }
+
+    .lesson-card {
+        padding: 12px 10px;
+    }
+
+    .login-card-container {
+        width: calc(100% - 16px);
+        padding: 20px 16px;
+        border-radius: 24px;
+        margin: 8px auto;
+    }
+}
+
+/* ── 1024px: Tablets landscape / laptops pequeños ──────────────────────── */
+@media (max-width: 1024px) {
+    .logo-img {
+        height: 72px;
+    }
+
+    .stats {
+        gap: 6px;
+    }
+
+    .stat {
+        flex-shrink: 1;
+        padding: 5px 10px;
+    }
+
+    .stat-value {
+        font-size: 16px;
+    }
+
+    .duo-stat-svg,
+    .duo-energy-svg {
+        width: 26px !important;
+        height: 26px !important;
+    }
+}
+
+/* ── 1280px+: Escritorios estándar ──────────────────────────────────────── */
+@media (min-width: 1280px) {
+    .container {
+        max-width: 1200px;
+    }
+}
+
+/* ── 1440px+: Pantallas grandes y ultra-anchas ──────────────────────────── */
+@media (min-width: 1440px) {
+    .container {
+        max-width: 1300px;
+    }
+}
 }
