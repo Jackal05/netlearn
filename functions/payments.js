@@ -4,6 +4,17 @@ const admin = require('firebase-admin');
 require('dotenv').config();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { Client, Environment, LogLevel, OrdersController } = require('@paypal/paypal-server-sdk');
+const { Logtail } = require('@logtail/node');
+
+// ═══════════════════════════════════════════════════════════════════════
+//  LOGGER — Better Stack (Logtail)
+// ═══════════════════════════════════════════════════════════════════════
+let logger;
+try {
+  logger = new Logtail(process.env.BETTER_STACK_TOKEN);
+} catch (e) {
+  logger = console;
+}
 
 // Configuración de PayPal
 const paypalClient = new Client({
@@ -72,7 +83,7 @@ async function initPayPalPlans() {
         if (d.monthlyPlanId && d.annualPlanId) return d;
     }
 
-    console.log('🔧 Inicializando Plans de PayPal por primera vez…');
+    logger.info('Inicializando Plans de PayPal por primera vez');
     const token = await getPayPalAccessToken();
 
     // 1. Product
@@ -147,7 +158,7 @@ async function initPayPalPlans() {
         createdAt: Date.now(),
     };
     await configRef.set(config);
-    console.log('✅ Plans de PayPal creados y guardados:', config);
+    logger.info('Plans de PayPal creados y guardados', { paypalProductId: config.paypalProductId, monthlyPlanId: config.monthlyPlanId, annualPlanId: config.annualPlanId });
     return config;
 }
 
@@ -268,7 +279,7 @@ exports.createCheckoutSession = onCall({ region: 'us-central1' }, async (request
             }
         }
     } catch (error) {
-        console.error('Error al crear sesión de pago:', error);
+        logger.error('Error al crear sesión de pago', { uid, productId, provider, error: error?.message });
         throw new HttpsError('internal', 'Error al procesar la solicitud de pago.');
     }
 });
@@ -286,7 +297,7 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
     try {
         event = stripe.webhooks.constructEvent(req.rawBody, sig, endpointSecret);
     } catch (err) {
-        console.error(`⚠️  Webhook signature verification failed.`, err.message);
+        logger.error('Stripe webhook: signature verification failed', { error: err.message });
         return res.status(400).send(`Webhook Error: ${err.message}`);
     }
 
@@ -314,7 +325,7 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                     'user.productId': productId || 'pro_annual',
                     'user.paymentProvider': 'stripe',
                 });
-                console.log(`⭐ Plan Pro activado para uid: ${uid} vía Stripe (expira: ${new Date(proExpiresAt).toISOString()})`);
+                logger.info('Plan Pro activado via Stripe', { uid, productId, proExpiresAt: new Date(proExpiresAt).toISOString() });
             } else if (type === 'nodes') {
                 // Anti-replay: verificar que este session_id no haya sido procesado antes.
                 // Stripe puede reenviar webhooks por reintentos — sin esto se acreditarían nodos dobles.
@@ -325,13 +336,13 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                     batch.update(userRef, { 'stats.nodes': admin.firestore.FieldValue.increment(amount) });
                     batch.set(usedRef, { uid, redeemedAt: Date.now(), type: 'nodes', source: 'stripe' });
                     await batch.commit();
-                    console.log(`💎 ${amount} Nodos añadidos a uid: ${uid} vía Stripe (session: ${session.id})`);
+                    logger.info('Nodos añadidos via Stripe', { uid, amount, sessionId: session.id });
                 } else {
-                    console.warn(`⚠️ Webhook Stripe duplicado ignorado — session ya procesada: ${session.id}`);
+                    logger.warn('Webhook Stripe duplicado ignorado', { sessionId: session.id, uid });
                 }
             }
         } catch (error) {
-            console.error('Error actualizando Firestore desde Stripe Webhook:', error);
+            logger.error('Error actualizando Firestore desde Stripe Webhook', { error: error?.message, eventType: event.type });
             return res.status(500).send('Error actualizando base de datos');
         }
     }
@@ -425,12 +436,12 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
     try {
         signatureValid = await verifyPayPalWebhookSignature(req.headers, req.body);
     } catch (verifyErr) {
-        console.error('Error verificando firma del webhook de PayPal:', verifyErr.message);
+        logger.error('Error verificando firma del webhook de PayPal', { error: verifyErr.message });
         return res.status(500).send('Error interno al verificar la firma del webhook.');
     }
 
     if (!signatureValid) {
-        console.warn('⚠️  Webhook de PayPal rechazado: firma inválida.');
+        logger.warn('Webhook de PayPal rechazado: firma inválida');
         return res.status(400).send('Webhook Error: firma inválida.');
     }
 
@@ -452,7 +463,7 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                         await db.collection('users').doc(meta.uid).update({
                             'stats.nodes': admin.firestore.FieldValue.increment(parseInt(meta.amount, 10)),
                         });
-                        console.log(`💎 ${meta.amount} Nodos añadidos a uid: ${meta.uid} vía PayPal`);
+                        logger.info('Nodos añadidos via PayPal', { uid: meta.uid, amount: meta.amount, orderId: event.resource.id });
                     }
                 }
             }
@@ -474,7 +485,7 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                     'user.paymentProvider': 'paypal',
                     'user.paypalSubscriptionId': sub.id,
                 });
-                console.log(`⭐ Suscripción PayPal activada — uid: ${uid}, plan: ${productId}, sub: ${sub.id}, expira: ${new Date(proExpiresAt).toISOString()}`);
+                logger.info('Suscripción PayPal activada', { uid, productId, subscriptionId: sub.id, proExpiresAt: new Date(proExpiresAt).toISOString() });
             }
         }
 
@@ -502,7 +513,7 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                         'user.plan': 'pro',
                         'user.proExpiresAt': newExpiry,
                     });
-                    console.log(`🔄 Renovación PayPal — sub: ${subscriptionId}, nuevo vencimiento: ${new Date(newExpiry).toISOString()}`);
+                    logger.info('Renovación PayPal procesada', { subscriptionId, newExpiry: new Date(newExpiry).toISOString() });
                 }
             }
         }
@@ -524,12 +535,12 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                     'user.paymentProvider': null,
                     'user.paypalSubscriptionId': null,
                 });
-                console.log(`❌ ${event.event_type} — sub: ${subscriptionId} → usuario bajado a Free`);
+                logger.info('Suscripción PayPal cancelada/suspendida', { eventType: event.event_type, subscriptionId });
             }
         }
 
     } catch (error) {
-        console.error('Error procesando webhook de PayPal:', error);
+        logger.error('Error procesando webhook de PayPal', { error: error?.message, eventType: event?.event_type });
         return res.status(500).send('Error procesando webhook');
     }
 

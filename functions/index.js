@@ -18,9 +18,21 @@ const admin = require('firebase-admin');
 require('dotenv').config();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const nodemailer = require('nodemailer');
+const { Logtail } = require('@logtail/node');
 
 admin.initializeApp();
 const db = admin.firestore();
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  LOGGER — Better Stack (Logtail)
+//  Si el token no está configurado, cae silenciosamente a console.
+// ═════════════════════════════════════════════════════════════════════════════
+let logger;
+try {
+  logger = new Logtail(process.env.BETTER_STACK_TOKEN);
+} catch (e) {
+  logger = console;
+}
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  ESQUEMA POR DEFECTO (igual que en firebase-service.js)
@@ -127,7 +139,7 @@ exports.onUserCreated = auth.user().onCreate(async (user) => {
     } catch (e) {
       if (e.code !== 'USERNAME_TAKEN') {
         // Error inesperado de Firestore
-        console.error(`❌ Error en transacción para ${uid} (intento ${attempt + 1}):`, e);
+        logger.error('Error en transacción onUserCreated', { uid, attempt: attempt + 1, error: e?.message });
         break;
       }
       // Si es USERNAME_TAKEN, continúa al siguiente intento
@@ -135,9 +147,9 @@ exports.onUserCreated = auth.user().onCreate(async (user) => {
   }
 
   if (finalName) {
-    console.log(`✅ Doc Firestore creado para: ${email} (${uid}) con nombre '${finalName}'`);
+    logger.info('Usuario creado en Firestore', { uid, email, name: finalName });
   } else {
-    console.error(`❌ No se pudo reservar un nombre único para ${uid} tras ${MAX_ATTEMPTS} intentos.`);
+    logger.error('No se pudo reservar nombre único en onUserCreated', { uid, email, attempts: MAX_ATTEMPTS });
   }
 });
 
@@ -163,10 +175,9 @@ exports.onUserDeleted = auth.user().onDelete(async (user) => {
     }
 
     await Promise.all(ops);
-    console.log(`🗑️  Docs Firestore eliminados para: ${email} (${uid})${username ? ` — nombre liberado: '${username}'` : ''
-      }`);
+    logger.info('Usuario eliminado de Firestore', { uid, email, releasedUsername: username || null });
   } catch (e) {
-    console.error(`❌ Error al eliminar docs para ${uid}:`, e);
+    logger.error('Error al eliminar docs en onUserDeleted', { uid, email, error: e?.message });
   }
 });
 
@@ -201,7 +212,7 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
   // ── VALIDAR PAGO CON STRIPE ──────────────────────────────────────────
   // paymentToken debe ser el ID de un PaymentIntent de Stripe (pi_...)
   if (!process.env.STRIPE_SECRET_KEY) {
-    console.error('STRIPE_SECRET_KEY no configurada en variables de entorno.');
+    logger.error('STRIPE_SECRET_KEY no configurada en variables de entorno');
     throw new HttpsError('internal', 'El sistema de pagos no está configurado correctamente.');
   }
 
@@ -209,7 +220,7 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
   try {
     paymentIntent = await stripe.paymentIntents.retrieve(paymentToken);
   } catch (stripeErr) {
-    console.error('Error al verificar PaymentIntent con Stripe:', stripeErr.message);
+    logger.error('Error al verificar PaymentIntent con Stripe', { uid, error: stripeErr.message });
     throw new HttpsError('invalid-argument', 'Token de pago inválido o no encontrado.');
   }
 
@@ -250,12 +261,12 @@ exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ['https://ne
     });
     await batch.commit();
 
-    console.log(`⭐ Plan Pro activado para uid: ${uid}`);
+    logger.info('Plan Pro activado via validatePlanUpgrade', { uid, paymentToken });
     return { success: true, alreadyPro: false, message: '¡Plan Pro activado correctamente!' };
 
   } catch (e) {
     if (e instanceof HttpsError) throw e;
-    console.error('Error al actualizar plan:', e);
+    logger.error('Error al actualizar plan en validatePlanUpgrade', { uid, error: e?.message });
     throw new HttpsError('internal', 'Error interno al procesar la actualización de plan.');
   }
 });
@@ -336,7 +347,7 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: true }, async (reques
 
     await userRef.update(updates);
 
-    console.log(`📅 Racha actualizada uid ${uid}: ${newStreak} días (antes: ${stats.streak}). Freeze used: ${consumedFreeze}`);
+    logger.info('Racha sincronizada', { uid, newStreak, previousStreak: stats.streak, freezeUsed: consumedFreeze });
     return {
       success: true,
       changed: true,
@@ -347,7 +358,7 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: true }, async (reques
 
   } catch (e) {
     if (e instanceof HttpsError) throw e;
-    console.error('Error en syncStreak:', e);
+    logger.error('Error en syncStreak', { uid, error: e?.message });
     throw new HttpsError('internal', 'Error al sincronizar la racha.');
   }
 });
@@ -425,7 +436,7 @@ exports.checkUsernameAvailability = onCall({ region: 'us-central1', cors: ['http
     const snap = await db.collection('usernames').doc(username).get();
     return { available: !snap.exists };
   } catch (e) {
-    console.error('Error al verificar disponibilidad de nombre:', e);
+    logger.error('Error en checkUsernameAvailability', { username, error: e?.message });
     throw new HttpsError('internal', 'Error interno al verificar nombre.');
   }
 });
@@ -460,7 +471,7 @@ exports.checkEmailAvailability = onCall({ region: 'us-central1', cors: ['https:/
       return { available: true };
     }
     // Cualquier otro error de Firebase Auth
-    console.error('Error verificando disponibilidad de email:', e);
+    logger.error('Error en checkEmailAvailability', { error: e?.message });
     throw new HttpsError('internal', 'Error interno al verificar el correo.');
   }
 });
@@ -577,7 +588,7 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ['https://netlearn
 
   } catch (e) {
     if (e instanceof HttpsError) throw e;
-    console.error('Error en claimUsername:', e);
+    logger.error('Error en claimUsername', { uid, username, error: e?.message });
     throw new HttpsError('internal', 'Error interno al reservar el nombre de usuario.');
   }
 });
