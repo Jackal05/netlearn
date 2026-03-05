@@ -5038,6 +5038,12 @@ select,
     gap: 9px;
 }
 
+@media (max-height: 600px) {
+    .achievements-list {
+        max-height: 42vh;
+    }
+}
+
 /* ── Base card ───────────────────────────────────────────────────────────── */
 .ach-card {
     display: flex;
@@ -5188,13 +5194,23 @@ select,
     color: #10b981;
 }
 
+/* ── Modal popup sizing ─────────────────────────────────────────────────── */
+.achievements-popup {
+    width: clamp(320px, 90vw, 580px) !important;
+    max-width: 580px !important;
+    padding: 0 !important;
+    border-radius: 24px !important;
+    overflow: hidden !important;
+}
+
 /* ── Action column ───────────────────────────────────────────────────────── */
 .ach-action {
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    min-width: 110px;
+    min-width: 100px;
+    max-width: 120px;
 }
 
 /* ── Status pills ────────────────────────────────────────────────────────── */
@@ -5387,7 +5403,6 @@ select,
     .ach-claim-popup {
         max-width: 94vw !important;
     }
-}
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
