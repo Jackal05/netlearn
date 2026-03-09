@@ -177,7 +177,12 @@ function editProfile() {
 
             updateProfileStats();
             updateUserInterface();
-            showCustomAlert('¡Perfil actualizado!', 'Tus datos se han guardado correctamente.', 'success');
+
+            if (updateResult.pendingEmailVerification) {
+                showCustomAlert('¡Perfil actualizado!', updateResult.message, 'info');
+            } else {
+                showCustomAlert('¡Perfil actualizado!', 'Tus datos se han guardado correctamente.', 'success');
+            }
         }
     });
 }

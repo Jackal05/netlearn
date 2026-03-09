@@ -47,7 +47,7 @@ function startLesson(lesson, startIndex = 0, startPoints = 0) {
     }
 
     // Deep copy para evitar mutar el estado global
-    currentActiveLesson = structuredClone(lesson);
+    currentActiveLesson = JSON.parse(JSON.stringify(lesson));
     // BUG FIX: respetar el índice de reanudación en lugar de siempre empezar en 0.
     // Antes, app.js llamaba startLesson(lesson, state.index) pero el segundo
     // argumento era ignorado, haciendo que "Continuar lección" siempre empezara
@@ -403,13 +403,7 @@ function checkAnswer() {
 
 // ─── Navigation ───────────────────────────────────────────────────────────────
 
-function previousExercise() {
-    if (currentExerciseIndex > 0) {
-        currentExerciseIndex--;
-        renderExercise();
-        updateProgress();
-    }
-}
+
 
 function nextExercise() {
     currentExerciseIndex++;
@@ -542,6 +536,5 @@ if (typeof window !== 'undefined') {
     window.selectOption = selectOption;
     window.checkAnswer = checkAnswer;
     window.nextExercise = nextExercise;
-    window.previousExercise = previousExercise;
     window.returnToLessons = returnToLessons;
 }

@@ -60,11 +60,7 @@ function updateUserInterface() {
 
 // --- Stats Display ---
 
-/** @deprecated DB gestiona el progreso automaticamente. */
-function loadProgress() { }
 
-/** @deprecated DB gestiona las vidas automaticamente. */
-function loadLives() { }
 
 /**
  * Actualiza todos los contadores del header (puntos, nodos, racha, energia, lecciones)
@@ -212,6 +208,8 @@ function checkLifeRegeneration() {
 
 // --- Lesson List (Roadmap) ---
 
+let lessonObserver = null;
+
 /**
  * Renderiza la lista de lecciones disponibles como roadmap vertical.
  * Distingue 3 estados de cada leccion:
@@ -340,7 +338,9 @@ function renderLessonList() {
     });
 
     // IntersectionObserver para animaciones al scroll
-    const observer = new IntersectionObserver((entries) => {
+    if (lessonObserver) lessonObserver.disconnect();
+    
+    lessonObserver = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
             if (entry.isIntersecting) {
                 entry.target.classList.add('is-visible');
@@ -351,7 +351,7 @@ function renderLessonList() {
 
     container.querySelectorAll('.roadmap-item, .module-badge-container').forEach((el, i) => {
         el.style.transitionDelay = `${i * 0.06}s`;
-        observer.observe(el);
+        lessonObserver.observe(el);
     });
 }
 

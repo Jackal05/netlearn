@@ -126,7 +126,7 @@ function buyStoreItem(itemType, cost) {
         confirmButtonColor: '#3b82f6',
         cancelButtonColor: '#64748b',
         customClass: { popup: 'swal-themed' }
-    }).then((result) => {
+    }).then(async (result) => {
         if (result.isConfirmed) {
             const spend = DB.spendNodes(cost);
             if (spend.success) {
@@ -141,7 +141,7 @@ function buyStoreItem(itemType, cost) {
                 // Forzar guardado inmediato para evitar que un reload/sync
                 // posterior (ej. completeLesson → forceSave → updateStreak)
                 // sobrescriba el descuento de nodos con datos previos.
-                DB.forceSave();
+                await DB.forceSave();
 
                 // Actualizar interfaz para reflejar los nuevos cambios
                 updateStatsDisplay();
@@ -448,9 +448,7 @@ async function processPayment() {
             const result = await redeemCF({ code });
 
             if (result.data?.success) {
-                DB.data.user.plan = 'pro';
-                DB.data.user.proSince = Date.now();
-                DB.save();
+                await DB._loadFromFirestore();
                 updateStatsDisplay();
                 updateProfileStats();
                 renderLessonList();
@@ -596,13 +594,10 @@ function confirmCancelSubscription() {
                 const cancelCF = firebase.functions().httpsCallable('cancelSubscription');
                 await cancelCF();
 
-                DB.data.user.plan = 'free';
-                DB.data.user.proSince = null;
-                DB.data.user.proExpiresAt = null;
-                DB.data.user.productId = null;
-                DB.data.user.paymentProvider = null;
-                DB.data.user.paypalSubscriptionId = null;
-                DB.save();
+                // Recargar datos desde Firestore para obtener el estado
+                // actualizado por la CF. Evita escribir campos protegidos
+                // (plan, proSince, etc.) directamente desde el cliente.
+                await DB._loadFromFirestore();
 
                 updateStatsDisplay();
                 updateProfileStats();

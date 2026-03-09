@@ -55,7 +55,11 @@ const ACHIEVEMENTS = [
         icon: '<i class="fas fa-book-open" style="color: #3b82f6;"></i>',
         reward: 500,
         condition: (stats, progress) => {
-            try { return (progress?.unlockedModules || []).includes(1); } catch (e) { return false; }
+            try {
+                if (typeof lessons === 'undefined') return false;
+                const modLessons = lessons.filter(l => l.module && l.module.includes('1'));
+                return modLessons.length > 0 && modLessons.every(l => (progress?.completedLessons || []).includes(l.id));
+            } catch (e) { return false; }
         }
     },
     {
@@ -65,7 +69,11 @@ const ACHIEVEMENTS = [
         icon: '<i class="fas fa-graduation-cap" style="color: #6366f1;"></i>',
         reward: 800,
         condition: (stats, progress) => {
-            try { return (progress?.unlockedModules || []).includes(2); } catch (e) { return false; }
+            try {
+                if (typeof lessons === 'undefined') return false;
+                const modLessons = lessons.filter(l => l.module && l.module.includes('2'));
+                return modLessons.length > 0 && modLessons.every(l => (progress?.completedLessons || []).includes(l.id));
+            } catch (e) { return false; }
         }
     },
     {
@@ -75,7 +83,11 @@ const ACHIEVEMENTS = [
         icon: '<i class="fas fa-network-wired" style="color: #8b5cf6;"></i>',
         reward: 1000,
         condition: (stats, progress) => {
-            try { return (progress?.unlockedModules || []).includes(3); } catch (e) { return false; }
+            try {
+                if (typeof lessons === 'undefined') return false;
+                const modLessons = lessons.filter(l => l.module && l.module.includes('3'));
+                return modLessons.length > 0 && modLessons.every(l => (progress?.completedLessons || []).includes(l.id));
+            } catch (e) { return false; }
         }
     }
 ];

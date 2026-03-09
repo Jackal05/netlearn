@@ -10,6 +10,10 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+// ─── State ──────────────────────────────────────────────────────────────────
+
+let lifeRegenInterval = null;
+
 // ─── Shared Utilities ─────────────────────────────────────────────────────────
 
 /**
@@ -36,28 +40,35 @@ function escapeHTML(str) {
  * @param {'success'|'error'|'warning'|'info'} type
  */
 function showCustomAlert(title, text, type = 'info') {
-    const config = {
-        success: { icon: 'fa-check', color: '#10b981', bg: 'rgba(16, 185, 129, 0.1)', border: 'rgba(16, 185, 129, 0.2)' },
-        error: { icon: 'fa-exclamation-triangle', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.1)', border: 'rgba(239, 68, 68, 0.2)' },
-        warning: { icon: 'fa-exclamation', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)', border: 'rgba(245, 158, 11, 0.2)' },
-        info: { icon: 'fa-info', color: '#049FD9', bg: 'rgba(4, 159, 217, 0.1)', border: 'rgba(4, 159, 217, 0.2)' }
+    const icons = {
+        success: 'fa-check',
+        error: 'fa-exclamation-triangle',
+        warning: 'fa-exclamation',
+        info: 'fa-info'
+    };
+    const colors = {
+        success: '#10b981',
+        error: '#ef4444',
+        warning: '#f59e0b',
+        info: '#049FD9'
     };
 
-    const style = config[type] || config.info;
+    const iconClass = icons[type] || icons.info;
+    const btnColor = colors[type] || colors.info;
 
     return Swal.fire({
         html: `
-            <div style="text-align: center; padding: 10px 0;">
-                <div style="width: 70px; height: 70px; background: ${style.bg}; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; border: 2px solid ${style.border};">
-                    <i class="fas ${style.icon}" style="font-size: 30px; color: ${style.color};"></i>
+            <div class="custom-alert-container">
+                <div class="custom-alert-icon-wrap ${type}">
+                    <i class="fas ${iconClass} custom-alert-icon"></i>
                 </div>
-                <h2 style="font-size: 24px; font-weight: 800; color: var(--heading-color); margin-bottom: 12px; letter-spacing: -0.5px;">${title}</h2>
-                <p style="font-size: 15px; color: var(--text-muted); line-height: 1.6; margin-bottom: 0;">${text}</p>
+                <h2 class="custom-alert-title">${title}</h2>
+                <p class="custom-alert-text">${text}</p>
             </div>
         `,
         showConfirmButton: type !== 'success',
         confirmButtonText: 'Entendido',
-        confirmButtonColor: style.color,
+        confirmButtonColor: btnColor,
         timer: type === 'success' ? 2500 : undefined,
         customClass: { popup: 'manage-pro-popup' }
     });
@@ -80,7 +91,8 @@ document.addEventListener('DOMContentLoaded', () => {
         checkPaymentStatus(); // Verificar si venimos de un pago exitoso
 
         // Iniciar loop de regeneración de vidas (cada segundo)
-        setInterval(checkLifeRegeneration, 1000);
+        if (lifeRegenInterval) clearInterval(lifeRegenInterval);
+        lifeRegenInterval = setInterval(checkLifeRegeneration, 1000);
     });
 
     // Delegación de eventos para formularios (funciona con elementos ocultos)

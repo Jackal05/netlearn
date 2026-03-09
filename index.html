@@ -54,7 +54,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Nunito:wght@400;600;700;800;900&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap"
         rel="stylesheet">
 
     <!-- Favicon -->
@@ -288,69 +288,37 @@
 
     <!-- Verify Email View (Full Screen) -->
     <div id="verify-email-view" class="full-screen-view" style="display: none;">
-        <div class="login-card" style="max-width:420px; text-align:center; padding: 44px 40px;">
+        <div class="login-card verify-card">
 
-            <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn"
-                style="height:50px; margin-bottom:20px; opacity:.9;">
+            <img src="assets/img/netlearn-sin-fondo.png" alt="NetLearn" class="verify-logo">
 
             <!-- Icono animado -->
-            <div
-                style="width:80px;height:80px;background:linear-gradient(135deg,rgba(4,159,217,0.15) 0%,rgba(27,59,95,0.15) 100%);border:2px solid rgba(4,159,217,0.3);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 22px;font-size:34px;">
-                📧
-            </div>
+            <div class="verify-icon">📧</div>
 
-            <h2
-                style="font-size:22px;font-weight:800;color:var(--text-primary);margin-bottom:12px;letter-spacing:-0.3px;">
-                Verifica tu correo
-            </h2>
-            <p style="font-size:13.5px;color:var(--text-secondary);line-height:1.7;margin-bottom:28px;">
+            <h2 class="verify-title">Verifica tu correo</h2>
+            <p class="verify-text">
                 Enviamos un enlace de verificación a<br>
-                <strong id="verify-email-display" style="color:#049FD9;font-weight:700;">tu correo
+                <strong id="verify-email-display" class="verify-email-highlight">tu correo
                     electrónico</strong>.<br>
                 Haz clic en él para activar tu cuenta.
             </p>
 
             <!-- Botón principal -->
-            <button onclick="checkEmailVerified()" style="
-                width:100%; margin-bottom:11px; padding:14px 20px;
-                background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);
-                color:#fff; font-size:15px; font-weight:700; font-family:inherit;
-                border:none; border-radius:14px; cursor:pointer;
-                box-shadow:0 6px 20px rgba(4,159,217,0.35);
-                transition:transform 0.15s,box-shadow 0.15s;
-                display:flex; align-items:center; justify-content:center; gap:9px;"
-                onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 10px 28px rgba(4,159,217,0.45)'"
-                onmouseout="this.style.transform='';this.style.boxShadow='0 6px 20px rgba(4,159,217,0.35)'"
-                onmousedown="this.style.transform='scale(0.97)'" onmouseup="this.style.transform=''">
+            <button onclick="checkEmailVerified()" class="verify-btn-primary">
                 <i class="fas fa-check-circle"></i> Ya verifiqué, continuar
             </button>
 
             <!-- Botón secundario -->
-            <button onclick="resendVerificationEmail()" style="
-                width:100%; margin-bottom:11px; padding:13px 20px;
-                background:transparent;
-                color:var(--text-primary); font-size:14px; font-weight:600; font-family:inherit;
-                border:1.5px solid rgba(4,159,217,0.4); border-radius:14px; cursor:pointer;
-                transition:all 0.15s;
-                display:flex; align-items:center; justify-content:center; gap:9px;"
-                onmouseover="this.style.borderColor='#049FD9';this.style.background='rgba(4,159,217,0.08)'"
-                onmouseout="this.style.borderColor='rgba(4,159,217,0.4)';this.style.background='transparent'">
-                <i class="fas fa-paper-plane" style="color:#049FD9;"></i> Reenviar correo
+            <button onclick="resendVerificationEmail()" class="verify-btn-secondary">
+                <i class="fas fa-paper-plane"></i> Reenviar correo
             </button>
 
             <!-- Botón fantasma -->
-            <button onclick="logoutUser()" style="
-                width:100%; padding:10px 20px;
-                background:transparent; border:none;
-                color:var(--text-secondary); font-size:13px; font-weight:500; font-family:inherit;
-                cursor:pointer; border-radius:10px; transition:background 0.15s;
-                display:flex; align-items:center; justify-content:center; gap:7px;"
-                onmouseover="this.style.background='rgba(255,255,255,0.06)'"
-                onmouseout="this.style.background='transparent'">
-                <i class="fas fa-sign-out-alt" style="opacity:0.6;"></i> Cambiar de cuenta
+            <button onclick="logoutUser()" class="verify-btn-ghost">
+                <i class="fas fa-sign-out-alt"></i> Cambiar de cuenta
             </button>
 
-            <p style="font-size:12px;color:var(--text-secondary);margin-top:18px;opacity:0.5;">
+            <p class="verify-spam-hint">
                 ¿No lo encuentras? Revisa la carpeta de spam.
             </p>
         </div>
@@ -373,17 +341,13 @@
 
                 <div class="stats" role="navigation" aria-label="Estadísticas del usuario">
                     <!-- Leaderboard y Logros (Minimalistas) -->
-                    <div style="display: flex; gap: 8px;">
-                        <button onclick="showAchievementsModal()" class="btn-ghost"
-                            style="padding: 8px; border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: transparent; border: 2px solid transparent; transition: all 0.2s;"
-                            onmouseover="this.style.background='var(--surface-border)'"
-                            onmouseout="this.style.background='transparent'" title="Logros">
-                            <i class="fas fa-trophy" style="font-size: 20px; color: #f59e0b;"></i>
+                    <div class="header-icon-group">
+                        <button onclick="showAchievementsModal()" class="btn-ghost btn-icon-circle"
+                            title="Logros">
+                            <i class="fas fa-trophy"></i>
                         </button>
-                        <button onclick="showLeaderboard()" class="btn-ghost"
-                            style="padding: 8px; border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; background: transparent; border: 2px solid transparent; transition: all 0.2s;"
-                            onmouseover="this.style.background='var(--surface-border)'"
-                            onmouseout="this.style.background='transparent'" title="Clasificación">
+                        <button onclick="showLeaderboard()" class="btn-ghost btn-icon-circle"
+                            title="Clasificación">
                             <!-- Icono de Podio Sólido y más grande -->
                             <svg viewBox="0 0 24 24" width="26" height="26" fill="#10b981">
                                 <!-- 1er lugar (centro) -->
@@ -556,57 +520,46 @@
                 </div>
 
                 <!-- Profile View -->
-                <div id="profile-view" style="display: none; text-align: center;">
-                    <h2 style="margin-bottom: 10px;">Tu Perfil</h2>
-                    <div
-                        style="font-size: 80px; color: var(--heading-color); margin-bottom: 20px; position: relative; display: inline-block;">
+                <div id="profile-view" class="profile-view" style="display: none;">
+                    <h2>Tu Perfil</h2>
+                    <div class="profile-avatar-wrap">
                         <i class="fas fa-user-circle"></i>
-                        <button onclick="editProfile()"
-                            style="position: absolute; bottom: 5px; right: -5px; background: #049FD9; color: white; border: none; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.2); transition: transform 0.2s;"
-                            title="Editar Perfil" onmouseover="this.style.transform='scale(1.1)'"
-                            onmouseout="this.style.transform='scale(1)'">
-                            <i class="fas fa-pencil-alt" style="font-size: 14px;"></i>
+                        <button onclick="editProfile()" class="profile-edit-btn"
+                            title="Editar Perfil">
+                            <i class="fas fa-pencil-alt"></i>
                         </button>
                     </div>
-                    <h3 id="profile-name"
-                        style="font-size: 32px; color: var(--heading-color); margin-bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <h3 id="profile-name" class="profile-name">
                         Usuario
                     </h3>
-                    <p id="profile-email" style="color: var(--text-muted); font-size: 15px; margin-bottom: 15px;"></p>
-                    <div id="profile-plan-badge" style="margin-bottom: 24px;"></div>
+                    <p id="profile-email" class="profile-email"></p>
+                    <div id="profile-plan-badge" class="profile-plan-container"></div>
 
-                    <div class="profile-stats"
-                        style="display: flex; gap: 20px; justify-content: center; margin-bottom: 30px; flex-wrap: wrap;">
+                    <div class="profile-stats">
                         <!-- Stats will be cloned here or just summarized -->
-                        <div class="stat"
-                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
-                            <i class="fas fa-star stat-icon" style="color: #FFD700;"></i>
+                        <div class="stat stat-profile">
+                            <i class="fas fa-star stat-icon stat-icon-gold"></i>
                             <div class="stat-content">
                                 <div class="stat-value" id="profile-points">0</div>
                                 <div class="stat-label">Puntos Totales</div>
                             </div>
                         </div>
-                        <div class="stat"
-                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
-                            <i class="fas fa-check-circle stat-icon" style="color: #4ADE80;"></i>
+                        <div class="stat stat-profile">
+                            <i class="fas fa-check-circle stat-icon stat-icon-green"></i>
                             <div class="stat-content">
                                 <div class="stat-value" id="profile-lessons">0</div>
                                 <div class="stat-label">Lecciones</div>
                             </div>
                         </div>
-                        <div class="stat"
-                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
-                            <i class="fas fa-snowflake stat-icon"
-                                style="color: #3b82f6; text-shadow: 0 0 10px rgba(59, 130, 246, 0.4);"></i>
+                        <div class="stat stat-profile">
+                            <i class="fas fa-snowflake stat-icon stat-icon-blue"></i>
                             <div class="stat-content">
                                 <div class="stat-value" id="profile-freezes">0</div>
                                 <div class="stat-label">Congeladores</div>
                             </div>
                         </div>
-                        <div class="stat"
-                            style="background: var(--card-bg); border: 1px solid var(--input-border); min-width: 150px; justify-content: center;">
-                            <i class="fas fa-bolt stat-icon"
-                                style="color: #f59e0b; text-shadow: 0 0 10px rgba(245, 158, 11, 0.4);"></i>
+                        <div class="stat stat-profile">
+                            <i class="fas fa-bolt stat-icon stat-icon-amber"></i>
                             <div class="stat-content">
                                 <div class="stat-value" id="profile-multiplier">Inactivo</div>
                                 <div class="stat-label">Boost de XP</div>
@@ -614,33 +567,28 @@
                         </div>
                     </div>
 
-                    <div class="profile-settings-actions"
-                        style="margin-bottom: 20px; display: flex; flex-direction: column; gap: 12px; align-items: center;">
-                        <button id="profile-manage-pro-btn" class="button" onclick="showManageProModal()"
-                            style="display: none; font-size: 14px; padding: 10px 20px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none; color: white; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);">
+                    <div class="profile-settings-actions">
+                        <button id="profile-manage-pro-btn" class="button btn-manage-pro" onclick="showManageProModal()"
+                            style="display: none;">
                             <i class="fas fa-crown"></i> Gestionar Suscripción Pro
                         </button>
 
                         <!-- Theme Toggle moved from header -->
-                        <button id="theme-toggle" class="btn-ghost"
-                            style="padding: 8px; border-radius: 50%; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; background: var(--surface-bg); border: 1px solid var(--surface-border); box-shadow: 0 4px 10px rgba(0,0,0,0.1); transition: all 0.3s;"
-                            onmouseover="this.style.transform='scale(1.05)'"
-                            onmouseout="this.style.transform='scale(1)'" title="Modo Claro / Oscuro">
-                            <i class="fas fa-moon" style="font-size: 22px; color: #64748b;"></i>
+                        <button id="theme-toggle" class="btn-ghost btn-theme-toggle"
+                            title="Modo Claro / Oscuro">
+                            <i class="fas fa-moon"></i>
                         </button>
 
-                        <button id="profile-sync-btn" class="button secondary" onclick="forceSyncNow(true)"
-                            style="display:none; font-size: 14px; padding: 10px 20px; border-color: #f59e0b; color: #f59e0b;">
+                        <button id="profile-sync-btn" class="button secondary btn-sync" onclick="forceSyncNow(true)"
+                            style="display: none;">
                             <i class="fas fa-sync-alt"></i> Sincronizar progreso
                         </button>
-                        <button class="button secondary" onclick="resetPasswordLoggedIn()"
-                            style="font-size: 14px; padding: 10px 20px; border-color: #cbd5e1;">
+                        <button class="button secondary btn-reset-password" onclick="resetPasswordLoggedIn()">
                             <i class="fas fa-key"></i> Restablecer Contraseña
                         </button>
                     </div>
 
-                    <div class="profile-actions"
-                        style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
+                    <div class="profile-actions">
                         <button class="button secondary" onclick="logoutUser()">Cerrar Sesión</button>
                         <button class="button" onclick="toggleProfile()">Volver</button>
                     </div>
@@ -650,43 +598,40 @@
     </div>
 
     <!-- Footer -->
-    <footer class="app-footer" style="display: flex; justify-content: center; margin-top: 2rem; padding: 1.5rem 0;">
-        <div
-            style="display: inline-flex; align-items: center; gap: 8px; background: var(--surface-bg); border: 1px solid var(--surface-border); border-radius: 30px; padding: 10px 24px; font-family: 'Nunito', Arial, sans-serif; font-size: 14px; color: var(--text-muted); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); transition: transform 0.3s ease;">
+    <footer class="app-footer">
+        <div class="footer-badge">
             <span>Desarrollado por</span>
-            <strong
-                style="font-family: 'JetBrains Mono', ui-monospace, 'Courier New', monospace; font-size: 14px; color: var(--primary-color); font-weight: 800; letter-spacing: 0.5px; background: rgba(4, 159, 217, 0.1); padding: 4px 10px; border-radius: 8px;">Lama
-                IT Solutions</strong>
+            <strong class="footer-dev-name">Lama IT Solutions</strong>
         </div>
     </footer>
 
     <!-- ═══ Firebase SDK (compat) ══════════════════════════════════════════ -->
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
 
     <!-- Configuración e inicialización de Firebase -->
-    <script src="firebase-config.js"></script>
+    <script defer src="firebase-config.js"></script>
 
     <!-- Servicio de base de datos -->
-    <script src="firebase-service.js"></script>
+    <script defer src="firebase-service.js"></script>
 
     <!-- Datos de lecciones -->
-    <script src="lessons.js"></script>
+    <script defer src="lessons.js"></script>
 
     <!-- ═══ Módulos de la aplicación (orden de dependencias) ══════════════ -->
-    <script src="ui.js"></script> <!-- updateStatsDisplay, renderLessonList, initTheme -->
-    <script src="auth.js"></script> <!-- login, register, Google auth, session -->
-    <script src="placement.js"></script> <!-- placement test -->
-    <script src="game.js"></script> <!-- lecciones y ejercicios -->
-    <script src="store.js"></script> <!-- tienda y plan Pro -->
-    <script src="profile.js"></script> <!-- perfil de usuario -->
-    <script src="leaderboard.js"></script>
-    <script src="achievements.js"></script>
+    <script defer src="ui.js"></script> <!-- updateStatsDisplay, renderLessonList, initTheme -->
+    <script defer src="auth.js"></script> <!-- login, register, Google auth, session -->
+    <script defer src="placement.js"></script> <!-- placement test -->
+    <script defer src="game.js"></script> <!-- lecciones y ejercicios -->
+    <script defer src="store.js"></script> <!-- tienda y plan Pro -->
+    <script defer src="profile.js"></script> <!-- perfil de usuario -->
+    <script defer src="leaderboard.js"></script>
+    <script defer src="achievements.js"></script>
 
     <!-- Entry point: inicialización y utilidades globales -->
-    <script src="app.js"></script>
+    <script defer src="app.js"></script>
 </body>
 
 </html>

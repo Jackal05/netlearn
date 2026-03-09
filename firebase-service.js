@@ -619,15 +619,19 @@ class FirebaseDB {
                 }
             }
 
-            // ── Cambio de email: actualizar en Firebase Auth ──────────────────────
-            //    (el campo user.email en Firestore es inmutable desde el cliente;
-            //     el trigger onUserCreated es quien lo escribe inicialmente)
+            // ── Cambio de email: enviar verificación al nuevo correo ────────────
+            //    updateEmail() fue deprecado en Firebase v10 y eliminado en v11.
+            //    verifyBeforeUpdateEmail() envía un link al nuevo correo; el cambio
+            //    se aplica solo cuando el usuario lo verifica.
             if (emailChanged) {
-                await currentUser.updateEmail(newEmail);
-                this.data.user.email = newEmail;
-                // Siempre persistir el email actualizado en Firestore,
-                // independientemente de si el nombre también cambió.
-                this._scheduleSave();
+                await currentUser.verifyBeforeUpdateEmail(newEmail);
+                // NO actualizamos this.data.user.email aquí: el cambio es pendiente
+                // hasta que el usuario verifique el nuevo correo.
+                return {
+                    success: true,
+                    pendingEmailVerification: true,
+                    message: 'Se ha enviado un correo de verificación a tu nueva dirección. El cambio se aplicará cuando lo confirmes.'
+                };
             }
 
             return { success: true };
@@ -967,19 +971,6 @@ class FirebaseDB {
         this._scheduleSave();
     }
 
-    /**
-     * Comprueba si un usuario existe por email.
-     * NOTA: fetchSignInMethodsForEmail está deprecada por Firebase (email enumeration).
-     * Solo usar en flujos internos donde el email ya fue ingresado por el propio usuario.
-     */
-    async userExists(email) {
-        try {
-            const methods = await auth.fetchSignInMethodsForEmail(email);
-            return methods.length > 0;
-        } catch {
-            return false;
-        }
-    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

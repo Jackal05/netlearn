@@ -234,34 +234,25 @@ async function submitLogin() {
         return;
     }
 
-    if (identifier && password) {
-        const result = await DB.loginUser(identifier, password);
+    const result = await DB.loginUser(identifier, password);
 
-        if (result.success) {
-            handleSuccessfulLogin();
-        } else {
-            if (result.field === 'identifier') {
-                identifierInput.classList.add('input-error');
-                setTimeout(() => identifierInput.classList.remove('input-error'), 2000);
-            } else if (result.field === 'password') {
-                passwordInput.classList.add('input-error');
-                setTimeout(() => passwordInput.classList.remove('input-error'), 2000);
-            } else {
-                identifierInput.classList.add('input-error');
-                passwordInput.classList.add('input-error');
-                setTimeout(() => {
-                    identifierInput.classList.remove('input-error');
-                    passwordInput.classList.remove('input-error');
-                }, 2000);
-            }
-        }
+    if (result.success) {
+        handleSuccessfulLogin();
     } else {
-        if (!identifier) identifierInput.classList.add('input-error');
-        if (!password) passwordInput.classList.add('input-error');
-        setTimeout(() => {
-            identifierInput.classList.remove('input-error');
-            passwordInput.classList.remove('input-error');
-        }, 2000);
+        if (result.field === 'identifier') {
+            identifierInput.classList.add('input-error');
+            setTimeout(() => identifierInput.classList.remove('input-error'), 2000);
+        } else if (result.field === 'password') {
+            passwordInput.classList.add('input-error');
+            setTimeout(() => passwordInput.classList.remove('input-error'), 2000);
+        } else {
+            identifierInput.classList.add('input-error');
+            passwordInput.classList.add('input-error');
+            setTimeout(() => {
+                identifierInput.classList.remove('input-error');
+                passwordInput.classList.remove('input-error');
+            }, 2000);
+        }
     }
 }
 
@@ -525,7 +516,7 @@ function forgotPassword(e) {
                                 Hemos enviado un enlace de recuperación a
                             </p>
                             <p style="font-size:14px; font-weight:700; color:#049FD9; background:#f0f9ff; border-radius:8px; padding:8px 16px; display:inline-block; margin:0 0 14px; word-break:break-all;">
-                                ${emailValue}
+                                ${escapeHTML(emailValue)}
                             </p>
                             <p style="font-size:13px; color:#9ca3af; margin:0;">
                                 <i class="fas fa-clock" style="margin-right:4px;"></i> El enlace expira en <strong>1 hora</strong>.<br>
