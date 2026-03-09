@@ -344,7 +344,7 @@ function renderLessonList() {
         entries.forEach(entry => {
             if (entry.isIntersecting) {
                 entry.target.classList.add('is-visible');
-                observer.unobserve(entry.target);
+                lessonObserver.unobserve(entry.target);
             }
         });
     }, { threshold: 0.15 });

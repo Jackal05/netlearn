@@ -82,14 +82,16 @@ class FirebaseDB {
         // Garantizar que cualquier guardado pendiente se persista si el usuario
         // cierra la pestaña antes de que se cumpla el debounce de 800ms.
         // localStorage es SÍNCRONO → se garantiza antes del unload.
-        // ref.set() es asíncrono → best-effort; puede no completarse.
+        // ref.update() es asíncrono → best-effort; puede no completarse.
         window.addEventListener('beforeunload', () => {
             this._saveBackupToStorage(); // Síncrono y fiable
             if (this._saveTimer) {
                 clearTimeout(this._saveTimer);
                 const ref = this._userRef();
                 if (ref) {
-                    ref.set(this.data, { merge: true }); // Best-effort
+                    // Omitir campos del servidor (plan, joinedDate, etc.) para evitar
+                    // permission-denied si el plan fue actualizado por una CF en esta sesión.
+                    ref.update(this._buildUpdatePayload()); // Best-effort
                 }
             }
         });
@@ -341,36 +343,108 @@ class FirebaseDB {
         await this._flushToFirestore();
     }
 
+    /**
+     * Construye el objeto de actualización para Firestore.
+     *
+     * • Usa dot-notation para campos de usuario → solo actualiza los especificados;
+     *   los campos controlados por CF (plan, joinedDate, proSince, proExpiresAt, etc.)
+     *   NO se incluyen, así Firestore los preserva y las reglas nunca ven un cambio de plan.
+     *   Esto elimina la raíz del error permission-denied: la regla
+     *   `request.resource.data.user.plan == resource.data.user.plan` siempre es true
+     *   porque el cliente no toca ese campo.
+     *
+     * • Usa arrayUnion para los arrays de progreso → las escrituras concurrentes
+     *   (multi-pestaña / multi-dispositivo) se fusionan en lugar de pisarse mutuamente
+     *   (old last-writer-wins → nuevo merge semántico; correcto porque estos arrays
+     *   solo crecen: completedLessons, placementUnlockedLessons, etc.).
+     */
+    _buildUpdatePayload() {
+        const FieldValue = firebase.firestore.FieldValue;
+        const p = this.data.progress;
+
+        // arrayUnion con spread vacío es válido pero evitamos la llamada innecesaria
+        const progressFields = {};
+        if (p.completedLessons.length)
+            progressFields['progress.completedLessons'] = FieldValue.arrayUnion(...p.completedLessons);
+        if ((p.placementUnlockedLessons || []).length)
+            progressFields['progress.placementUnlockedLessons'] = FieldValue.arrayUnion(...p.placementUnlockedLessons);
+        if ((p.unlockedModules || []).length)
+            progressFields['progress.unlockedModules'] = FieldValue.arrayUnion(...p.unlockedModules);
+        if ((p.claimedAchievements || []).length)
+            progressFields['progress.claimedAchievements'] = FieldValue.arrayUnion(...p.claimedAchievements);
+
+        return {
+            'user.name':                 this.data.user.name,
+            'user.email':                this.data.user.email,
+            'user.lastLogin':            this.data.user.lastLogin,
+            'user.hasTakenPlacementTest': this.data.user.hasTakenPlacementTest,
+            'user.nameChanges':          this.data.user.nameChanges ?? 0,
+            stats:                       this.data.stats,
+            ...progressFields,
+            inventory:                   this.data.inventory,
+            meta:                        this.data.meta
+        };
+    }
+
     async _flushToFirestore(retryCount = 0) {
         try {
             const ref = this._userRef();
             if (!ref) return;
-            // Usar merge: true para no sobreescribir campos actualizados por Cloud Functions (ej. racha, plan)
-            await ref.set(this.data, { merge: true });
+
+            // ref.update() con dot-notation + arrayUnion:
+            //   • Solo actualiza los campos indicados — los campos del servidor
+            //     (plan, joinedDate, proSince…) no se tocan → elimina permission-denied
+            //     por mismatch de plan cuando una CF lo actualiza en mitad de sesión.
+            //   • arrayUnion garantiza que un write concurrente desde otra pestaña
+            //     o dispositivo fusione las lecciones en lugar de sobrescribirlas.
+            try {
+                await ref.update(this._buildUpdatePayload());
+            } catch (notFoundErr) {
+                // Documento no existe todavía (CF onUserCreated aún no terminó o falló).
+                // Fallback a set() completo para crearlo.
+                if (notFoundErr?.code === 'not-found') {
+                    await ref.set(this.data, { merge: true });
+                } else {
+                    throw notFoundErr;
+                }
+            }
+
             // Write exitoso — Firestore es ahora la fuente de verdad.
-            // Eliminar el backup local: ya no es necesario y evita que el loop de
-            // "restore from backup" corra en cada login cuando Firestore está al día.
-            // (Si el usuario sigue navegando y ocurren nuevos writes, _scheduleSave()
-            // creará un nuevo backup para esa nueva actividad).
             try { localStorage.removeItem(BACKUP_KEY); } catch (_) { /* ignorar */ }
-            // Notificar a la UI que la sincronización fue exitosa
             window.dispatchEvent(new CustomEvent('netlearn:syncsuccess'));
         } catch (e) {
             const code = e?.code || 'unknown';
 
-            // permission-denied = regla rechazó la escritura (no reintentamos, es definitivo).
-            // IMPORTANTE: eliminar el backup local corrupto/obsoleto para romper el ciclo
-            // backup→restore→write-fail→nuevo-backup→reload→restore→...
-            // Luego recargar datos desde Firestore para que el usuario vea datos correctos.
+            // permission-denied = alguna regla rechazó la escritura.
+            // Con el nuevo _buildUpdatePayload() esto debería ser muy raro porque
+            // los campos del servidor ya no se envían. Si ocurre (ej. user.name inválido),
+            // preservamos el backup (puede tener progreso no guardado), recargamos los
+            // campos autoritativos desde Firestore y fusionamos el progreso en memoria.
             if (code === 'permission-denied') {
-                console.error(`[FirebaseDB] Write rechazado por Firestore Rules:`, e);
-                console.warn('[FirebaseDB] Datos que intentaron guardarse (user/stats):', {
+                console.error('[FirebaseDB] Write rechazado por Firestore Rules:', e);
+                console.warn('[FirebaseDB] Payload intentado (user/stats):', {
                     user: this.data?.user,
                     stats: this.data?.stats
                 });
-                try { localStorage.removeItem(BACKUP_KEY); } catch (_) { /* ignorar */ }
-                // Recargar datos autoritativos desde Firestore
-                try { await this._loadFromFirestore(); } catch (_) { /* ya logueado */ }
+                try {
+                    // Guardar el progreso actual ANTES de recargar desde Firestore
+                    const progressSnapshot = this._deepCopy(this.data.progress);
+                    await this._loadFromFirestore();
+                    // Fusionar: preservar lecciones completadas que Firestore aún no tiene
+                    this.data.progress.completedLessons = [
+                        ...new Set([
+                            ...this.data.progress.completedLessons,
+                            ...progressSnapshot.completedLessons
+                        ])
+                    ];
+                    this.data.progress.claimedAchievements = [
+                        ...new Set([
+                            ...this.data.progress.claimedAchievements,
+                            ...(progressSnapshot.claimedAchievements || [])
+                        ])
+                    ];
+                } catch (_) { /* ignorar errores de recarga */ }
+                window.dispatchEvent(new CustomEvent('netlearn:syncfailed'));
                 return;
             }
 
