@@ -7,6 +7,7 @@
  *  ③ validatePlanUpgrade  Callable  — sube el plan a "pro" de forma segura
  *  ④ syncStreak           Callable  — calcula y valida la racha en el servidor
  *  ⑭ checkExpiredSubscriptions  Scheduled (daily) — baja a Free usuarios expirados y envía avisos
+ *  ⑯ sendDailyReminders         Scheduled (daily 20:00 UTC) — recordatorios de racha por email
  *
  * ─────────────────────────────────────────────────────────────────────────────
  */
@@ -312,27 +313,33 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: true }, async (reques
     }
 
     let newStreak;
-    let consumedFreeze = false;
+    let freezesUsed = 0;
 
     if (!lastLogin) {
-      // Primera vez
       newStreak = 1;
     } else {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const yesterdayStr = yesterday.toISOString().split('T')[0];
+      // Calcular días exactos transcurridos desde el último login
+      const MS_PER_DAY = 86400000;
+      const daysSince = Math.round(
+        (new Date(today).getTime() - new Date(lastLogin).getTime()) / MS_PER_DAY
+      );
 
-      if (lastLogin === yesterdayStr) {
-        newStreak = (stats.streak || 0) + 1; // Consecutivo → sumar
+      if (daysSince === 1) {
+        // Consecutivo: ayer → hoy
+        newStreak = (stats.streak || 0) + 1;
       } else {
-        // Se saltó al menos un día
-        if (inventory.streakFreezes > 0 && (stats.streak || 0) > 0) {
-          // Consumir un congelador
-          inventory.streakFreezes -= 1;
-          newStreak = (stats.streak || 0) + 1; // Continúa la racha anterior más hoy
-          consumedFreeze = true;
+        // Faltó al menos un día
+        const daysMissed = daysSince - 1;
+        const availableFreezes = inventory.streakFreezes || 0;
+
+        if (availableFreezes >= daysMissed && (stats.streak || 0) > 0) {
+          // Tiene suficientes congeladores para cubrir TODOS los días perdidos
+          freezesUsed = daysMissed;
+          inventory.streakFreezes -= freezesUsed;
+          newStreak = (stats.streak || 0) + 1;
         } else {
-          newStreak = 1; // Resetear
+          // No alcanza → resetear racha
+          newStreak = 1;
         }
       }
     }
@@ -341,19 +348,19 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: true }, async (reques
       'stats.streak': newStreak,
       'stats.lastLoginDate': today
     };
-    if (consumedFreeze) {
+    if (freezesUsed > 0) {
       updates['inventory.streakFreezes'] = inventory.streakFreezes;
     }
 
     await userRef.update(updates);
 
-    logger.info('Racha sincronizada', { uid, newStreak, previousStreak: stats.streak, freezeUsed: consumedFreeze });
+    logger.info('Racha sincronizada', { uid, newStreak, previousStreak: stats.streak, freezesUsed });
     return {
       success: true,
       changed: true,
       streak: newStreak,
       lastLogin: today,
-      freezeUsed: consumedFreeze
+      freezesUsed
     };
 
   } catch (e) {
@@ -1211,6 +1218,148 @@ exports.checkExpiredSubscriptions = onSchedule(
 );
 
 // =============================================================================
+//  ⑮·bis sendDailyReminders
+//  Scheduled (daily 20:00 UTC) — envía recordatorios de racha a usuarios
+//  que no han iniciado sesión hoy pero tienen una racha activa y no la
+//  han perdido todavía.  Respeta la preferencia user.emailNotifications.
+// =============================================================================
+
+function buildStreakReminderHtml(name, streak, freezes) {
+  const freezeNote = freezes > 0
+    ? `<p style="margin:8px 0 0;font-size:14px;color:#64748b;">
+         Tienes <strong>${freezes} congelador${freezes === 1 ? '' : 'es'} de racha</strong> disponible${freezes === 1 ? '' : 's'} — te protegen si no puedes entrar un día.
+       </p>`
+    : '';
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>No pierdas tu racha – NetLearn</title>
+</head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 0;">
+    <tr><td align="center">
+      <table width="580" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#f97316 0%,#ef4444 100%);padding:32px 40px;text-align:center;">
+            <div style="font-size:48px;margin-bottom:8px;">🔥</div>
+            <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:800;letter-spacing:-0.5px;">
+              ¡Tu racha está en peligro!
+            </h1>
+            <p style="margin:8px 0 0;color:rgba(255,255,255,0.9);font-size:15px;">
+              Hoy es el último día para mantenerla
+            </p>
+          </td>
+        </tr>
+
+        <!-- Body -->
+        <tr>
+          <td style="padding:32px 40px;">
+            <p style="margin:0 0 20px;font-size:16px;color:#1e293b;">
+              Hola, <strong>${name}</strong> 👋
+            </p>
+            <p style="margin:0 0 24px;font-size:15px;color:#475569;line-height:1.6;">
+              Llevas <strong style="color:#f97316;">${streak} día${streak === 1 ? '' : 's'} de racha</strong> estudiando redes en NetLearn.
+              Si no completas al menos una lección hoy, perderás todo ese progreso.
+            </p>
+
+            <!-- Streak badge -->
+            <table cellpadding="0" cellspacing="0" style="margin:0 auto 28px;">
+              <tr>
+                <td style="background:linear-gradient(135deg,rgba(249,115,22,0.1),rgba(239,68,68,0.08));border:1px solid rgba(249,115,22,0.3);border-radius:12px;padding:16px 32px;text-align:center;">
+                  <div style="font-size:36px;font-weight:900;color:#f97316;">${streak}</div>
+                  <div style="font-size:13px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">días de racha</div>
+                  ${freezeNote}
+                </td>
+              </tr>
+            </table>
+
+            <!-- CTA -->
+            <table cellpadding="0" cellspacing="0" style="margin:0 auto;">
+              <tr>
+                <td style="background:linear-gradient(135deg,#f97316,#ef4444);border-radius:10px;text-align:center;">
+                  <a href="https://netlearn.net" style="display:inline-block;padding:14px 36px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;letter-spacing:0.3px;">
+                    ⚡ Hacer una lección ahora
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td style="background:#f8fafc;padding:20px 40px;border-top:1px solid #e2e8f0;text-align:center;">
+            <p style="margin:0;font-size:12px;color:#94a3b8;">
+              Recibes este correo porque tienes los recordatorios activados en NetLearn.<br>
+              Puedes desactivarlos desde <a href="https://netlearn.net" style="color:#049FD9;">tu perfil</a>.
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+exports.sendDailyReminders = onSchedule(
+  { schedule: '0 20 * * *', region: 'us-central1', timeZone: 'UTC' },
+  async () => {
+    const today     = new Date().toISOString().split('T')[0];
+    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+    const transporter = getMailTransporter();
+    const usersRef    = db.collection('users');
+
+    // Usuarios con racha > 0 que podrían estar en riesgo
+    const snap = await usersRef.where('stats.streak', '>', 0).get();
+
+    let sent = 0;
+    for (const doc of snap.docs) {
+      const data = doc.data();
+      const lastLogin = data.stats?.lastLoginDate;
+
+      // Solo interesa quien NO entró hoy (lastLogin < today)
+      if (!lastLogin || lastLogin >= today) continue;
+
+      // Si lastLogin < yesterday → racha ya perdida (o cubierta por freezes, pero
+      // no enviamos si ya pasaron más de 2 días para no bombardear)
+      if (lastLogin < yesterday) continue;
+
+      // Respetar preferencia del usuario (default: true)
+      if (data.user?.emailNotifications === false) continue;
+
+      const email  = data.user?.email;
+      const name   = data.user?.name || 'estudiante';
+      const streak = data.stats?.streak || 0;
+      const freezes = data.inventory?.streakFreezes || 0;
+
+      if (!email) continue;
+
+      try {
+        await transporter.sendMail({
+          from:    `"NetLearn" <${process.env.GMAIL_USER}>`,
+          to:      email,
+          subject: `🔥 Tu racha de ${streak} días acaba hoy, ${name}`,
+          html:    buildStreakReminderHtml(name, streak, freezes),
+          text:    `Hola ${name},\n\nLlevas ${streak} días de racha en NetLearn. Entra hoy y completa una lección para no perderla: https://netlearn.net`,
+        });
+        console.log(`📧 Recordatorio enviado a: ${email} (racha: ${streak})`);
+        sent++;
+      } catch (e) {
+        console.error(`Error enviando recordatorio a ${email}:`, e);
+      }
+    }
+
+    console.log(`✅ sendDailyReminders: ${sent} recordatorios enviados.`);
+  }
+);
+
+// =============================================================================
 //  ⑮ sendVerificationEmail
 //  Callable: genera el link de verificación de correo con Admin SDK
 //  y envía un email HTML de marca NetLearn desde Gmail SMTP.
@@ -1401,17 +1550,37 @@ exports.getLeaderboard = onCall({ region: 'us-central1', cors: ['https://netlear
     const leaderboard = [];
     let currentUserInTop20 = false;
 
+    const todayLb = new Date().toISOString().split('T')[0];
+    const MS_PER_DAY = 86400000;
+
     usersSnapshot.forEach(doc => {
       const data = doc.data();
       const stats = data.stats || {};
       const user = data.user || {};
+      const inventory = data.inventory || {};
       const isCurrentUser = uid === doc.id;
       if (isCurrentUser) currentUserInTop20 = true;
+
+      // Calcular racha efectiva: si el usuario lleva 2+ días sin entrar
+      // y no tiene congeladores suficientes, mostrar 0
+      let effectiveStreak = stats.streak || 0;
+      const lastLoginDate = stats.lastLoginDate || null;
+      if (effectiveStreak > 0 && lastLoginDate && lastLoginDate < todayLb) {
+        const daysSince = Math.round(
+          (new Date(todayLb).getTime() - new Date(lastLoginDate).getTime()) / MS_PER_DAY
+        );
+        if (daysSince > 1) {
+          const daysMissed = daysSince - 1;
+          const freezes = inventory.streakFreezes || 0;
+          if (freezes < daysMissed) effectiveStreak = 0;
+        }
+      }
 
       leaderboard.push({
         uid: doc.id,
         name: user.name || 'Usuario Anónimo',
         points: stats.points ?? 0,
+        streak: effectiveStreak,
         isPro: user.plan === 'pro',
         isCurrentUser
       });

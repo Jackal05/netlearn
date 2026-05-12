@@ -435,11 +435,19 @@ function completeLesson() {
     document.getElementById('completion-screen').classList.add('show');
 
     // Guardar datos
+    const inv = DB.getInventory();
+    const boostWasActive = !!(inv.xpMultiplierActiveUntil && Date.now() < inv.xpMultiplierActiveUntil);
     const pointsResult = DB.addPoints(currentLessonPoints);
     currentLessonPoints = pointsResult.added; // Actualizar para mostrar el x2 si está activo
     const NODES_PER_LESSON = 50;
     DB.addNodes(NODES_PER_LESSON);
     DB.completeLesson(currentActiveLesson.id);
+
+    // Marcar que el usuario completó una lección hoy y ocultar el banner in-app
+    const uid = typeof auth !== 'undefined' && auth.currentUser ? auth.currentUser.uid : 'guest';
+    const today = new Date().toISOString().split('T')[0];
+    localStorage.setItem(`nl_lesson_${uid}_${today}`, '1');
+    if (typeof onLessonCompletedNotification === 'function') onLessonCompletedNotification();
 
     // Forzar el guardado inmediato en DB para evitar pérdida si recargan rápido
     DB.forceSave().then(() => {
@@ -451,6 +459,9 @@ function completeLesson() {
     // Actualizar UI de la pantalla de completación
     const pointsDisplay = document.getElementById('lesson-points');
     if (pointsDisplay) pointsDisplay.textContent = currentLessonPoints;
+
+    const boostBadge = document.getElementById('lesson-boost-badge');
+    if (boostBadge) boostBadge.style.display = boostWasActive ? 'inline-flex' : 'none';
 
     const nodesEarnedDisplay = document.getElementById('lesson-nodes-earned');
     if (nodesEarnedDisplay) nodesEarnedDisplay.textContent = NODES_PER_LESSON;

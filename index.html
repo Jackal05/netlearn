@@ -42,7 +42,13 @@
                     https://*.stripe.com
                     https://cdnjs.cloudflare.com
                     https://netlearn.net
-                    wss://*.firebaseio.com;
+                    wss://*.firebaseio.com
+                    http://localhost:9099
+                    http://localhost:8080
+                    http://localhost:5001
+                    http://127.0.0.1:9099
+                    http://127.0.0.1:8080
+                    http://127.0.0.1:5001;
         frame-src   'self'
                     https://netlearn.net
                     https://*.firebaseapp.com;
@@ -328,6 +334,25 @@
     <div id="app-dashboard" style="display: none;" role="main">
         <div class="container">
             <!-- Banner de sincronización pendiente (oculto por defecto) -->
+            <!-- Streak reminder toast card -->
+            <div id="streak-reminder-banner" class="srb-card" style="display:none;" role="alert" aria-live="polite">
+                <button class="srb-close" onclick="closeStreakReminder()" aria-label="Cerrar">
+                    <i class="fas fa-times"></i>
+                </button>
+                <div class="srb-top-accent"></div>
+                <div class="srb-body">
+                    <div class="srb-flame">🔥</div>
+                    <div class="srb-streak-row">
+                        <span id="srb-streak-num" class="srb-streak-num">1</span>
+                        <span class="srb-streak-label">días de racha</span>
+                    </div>
+                    <p id="streak-reminder-text" class="srb-text">¡No los pierdas hoy!</p>
+                    <button class="srb-cta" onclick="document.querySelector('.lesson-card:not(.locked):not(.completed)')?.click(); closeStreakReminder();">
+                        <i class="fas fa-bolt"></i> Practicar ahora
+                    </button>
+                </div>
+            </div>
+
             <div id="sync-warning-banner" class="sync-warning-banner" style="display:none;" role="alert">
                 <i class="fas fa-exclamation-triangle"></i>
                 <span>Tu progreso no pudo sincronizarse. El ranking puede no reflejarlo.</span>
@@ -405,6 +430,13 @@
                             <div class="stat-value" id="streak" aria-live="polite">0</div>
                         </div>
                     </div>
+                    <!-- Badge de Boost de XP (visible solo cuando está activo) -->
+                    <div id="xp-boost-badge" class="xp-boost-badge" style="display:none;" title="Multiplicador XP activo">
+                        <i class="fas fa-bolt"></i>
+                        <span>2x</span>
+                        <span id="xp-boost-timer" class="xp-boost-timer"></span>
+                    </div>
+
                     <!-- Añadido contador de Energía (Batería) -->
                     <div class="stat stat-energy" role="status" aria-label="Energía disponible">
                         <div class="duo-energy-icon-container stat-icon">
@@ -496,7 +528,12 @@
                     <div class="completion-screen" id="completion-screen">
                         <div class="completion-icon"><i class="fas fa-trophy"></i></div>
                         <div class="completion-title">¡Lección completada!</div>
-                        <div class="completion-points">+<span id="lesson-points">0</span> puntos</div>
+                        <div class="completion-points">
+                            +<span id="lesson-points">0</span> puntos
+                            <span id="lesson-boost-badge" class="lesson-boost-badge" style="display:none;">
+                                <i class="fas fa-bolt"></i> ×2
+                            </span>
+                        </div>
                         <div class="completion-nodes">+<span id="lesson-nodes-earned">50</span> <span
                                 class="completion-nodes-label">Nodos</span></div>
 
@@ -517,6 +554,127 @@
                         </div>
                         <button class="button" onclick="returnToLessons()">Volver a lecciones</button>
                     </div>
+                </div>
+
+                <!-- Store View -->
+                <div id="store-view" class="store-view" style="display: none;">
+
+                    <div class="store-view-topbar">
+                        <button class="store-back-btn" onclick="hideStoreView()">
+                            <i class="fas fa-arrow-left"></i> Volver
+                        </button>
+                        <div class="store-view-balance">
+                            <svg viewBox="0 0 100 100" aria-hidden="true" width="26" height="26">
+                                <polygon points="50,95 85,75 85,35 50,15 15,35 15,75" fill="#2D0060"></polygon>
+                                <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                                <circle cx="50" cy="50" r="6" fill="#0D1B2A"></circle>
+                                <circle cx="30" cy="40" r="4" fill="#0D1B2A"></circle>
+                                <circle cx="70" cy="40" r="4" fill="#0D1B2A"></circle>
+                                <circle cx="50" cy="75" r="4" fill="#0D1B2A"></circle>
+                                <path d="M30 40 L50 50 L70 40 M50 50 L50 75" stroke="#0D1B2A" stroke-width="3" fill="none"></path>
+                            </svg>
+                            <span class="store-view-balance-label">Tu saldo:</span>
+                            <span class="store-view-balance-amount" id="store-balance-display">0</span>
+                            <span class="store-view-balance-label">Nodos</span>
+                        </div>
+                    </div>
+
+                    <!-- Tienda de Nodos -->
+                    <div class="store-section">
+                        <div class="store-header">
+                            <h2>Tienda de <span style="color: #00D4E8;">Nodos</span></h2>
+                            <p>Adquiere nodos para desbloquear lecciones y personalizar tu experiencia.</p>
+                        </div>
+                        <div class="store-grid">
+                            <div class="store-item">
+                                <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
+                                    <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                                    <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
+                                </svg>
+                                <div class="store-item-title">Paquete Básico</div>
+                                <div class="store-item-amount">250 Nodos</div>
+                                <button class="store-item-btn" onclick="buyNodes(250, 0.99)">$0.99 USD</button>
+                            </div>
+                            <div class="store-item popular">
+                                <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
+                                    <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                                    <polygon points="50,80 75,65 75,35 50,20 25,35 25,65" fill="#2D0060"></polygon>
+                                    <circle cx="50" cy="50" r="15" fill="#00D4E8"></circle>
+                                </svg>
+                                <div class="store-item-title">Paquete Avanzado</div>
+                                <div class="store-item-amount">800 Nodos</div>
+                                <button class="store-item-btn" onclick="buyNodes(800, 2.99)">$2.99 USD</button>
+                            </div>
+                            <div class="store-item">
+                                <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
+                                    <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
+                                    <polygon points="50,85 80,68 80,32 50,15 20,32 20,68" fill="#2D0060"></polygon>
+                                    <polygon points="50,75 70,60 70,40 50,25 30,40 30,60" fill="#00D4E8"></polygon>
+                                    <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
+                                </svg>
+                                <div class="store-item-title">Paquete Experto</div>
+                                <div class="store-item-amount">1,500 Nodos</div>
+                                <button class="store-item-btn" onclick="buyNodes(1500, 4.99)">$4.99 USD</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bazar de Artículos -->
+                    <div class="store-section">
+                        <div class="store-header">
+                            <h2>Bazar de <span style="color: #f59e0b;">Artículos</span></h2>
+                            <p>Usa tus nodos para ventajas exclusivas.</p>
+                        </div>
+                        <div class="store-grid">
+                            <div class="store-item">
+                                <div style="font-size: 40px; color: #3b82f6; text-shadow: 0 0 15px rgba(59,130,246,0.4); margin-bottom: 10px;">
+                                    <i class="fas fa-snowflake"></i>
+                                </div>
+                                <div class="store-item-title">Congelador de Racha</div>
+                                <div class="store-item-amount" style="font-size: 13px; font-weight: 500; color: var(--text-muted);">Protege tu racha si un día no puedes estudiar.</div>
+                                <button class="store-item-btn store-item-btn--nodes" onclick="buyStoreItem('streak_freeze', 200)">
+                                    <span style="color: #00D4E8; font-weight: 800; margin-right: 4px;">200</span> Nodos
+                                </button>
+                            </div>
+                            <div class="store-item">
+                                <div style="font-size: 40px; color: #f59e0b; text-shadow: 0 0 15px rgba(245,158,11,0.4); margin-bottom: 10px;">
+                                    <i class="fas fa-bolt"></i>
+                                </div>
+                                <div class="store-item-title">Multiplicador XP (24h)</div>
+                                <div class="store-item-amount" style="font-size: 13px; font-weight: 500; color: var(--text-muted);">Gana el doble de puntos de experiencia todo el día.</div>
+                                <button class="store-item-btn store-item-btn--nodes" onclick="buyStoreItem('xp_multiplier', 150)">
+                                    <span style="color: #00D4E8; font-weight: 800; margin-right: 4px;">150</span> Nodos
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Plan Pro -->
+                    <div class="store-section" id="store-pro-section">
+                        <div class="store-header">
+                            <h2><i class="fas fa-crown" style="color: #f59e0b;"></i> NetLearn <span style="color: #f59e0b;">Pro</span></h2>
+                            <p>Desbloquea todo el contenido con vidas ilimitadas y acceso completo.</p>
+                        </div>
+                        <div class="store-pro-banner" onclick="showUpgradeModal()" role="button" tabindex="0" aria-label="Ver planes Pro">
+                            <div class="store-pro-features">
+                                <span><i class="fas fa-infinity"></i> Vidas ilimitadas</span>
+                                <span><i class="fas fa-unlock-alt"></i> Acceso total</span>
+                                <span><i class="fas fa-certificate"></i> Certificado oficial</span>
+                                <span><i class="fas fa-snowflake"></i> Protector de racha</span>
+                            </div>
+                            <div class="store-pro-cta">
+                                <div class="store-pro-price">
+                                    <span class="store-pro-from">Desde</span>
+                                    <span class="store-pro-amount">$3.33</span>
+                                    <span class="store-pro-period">/mes</span>
+                                </div>
+                                <button class="store-item-btn store-item-btn--pro" onclick="event.stopPropagation(); showUpgradeModal()">
+                                    <i class="fas fa-crown"></i> Ver planes
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
 
                 <!-- Profile View -->
@@ -586,6 +744,17 @@
                         <button class="button secondary btn-reset-password" onclick="resetPasswordLoggedIn()">
                             <i class="fas fa-key"></i> Restablecer Contraseña
                         </button>
+
+                        <!-- Toggle de notificaciones por email -->
+                        <label class="notif-toggle-row" title="Recordatorios diarios por correo para no perder tu racha">
+                            <span class="notif-toggle-label">
+                                <i class="fas fa-envelope"></i> Recordatorios por email
+                            </span>
+                            <span class="notif-toggle-wrap">
+                                <input type="checkbox" id="email-notif-toggle" onchange="DB.setEmailNotifications(this.checked)">
+                                <span class="notif-toggle-slider"></span>
+                            </span>
+                        </label>
                     </div>
 
                     <div class="profile-actions">
@@ -595,15 +764,15 @@
                 </div>
             </div>
         </div>
-    </div>
 
-    <!-- Footer -->
-    <footer class="app-footer">
-        <div class="footer-badge">
-            <span>Desarrollado por</span>
-            <strong class="footer-dev-name">Lama IT Solutions</strong>
-        </div>
-    </footer>
+        <!-- Footer -->
+        <footer class="app-footer">
+            <div class="footer-badge">
+                <span>Desarrollado por</span>
+                <strong class="footer-dev-name">Lama IT Solutions</strong>
+            </div>
+        </footer>
+    </div>
 
     <!-- ═══ Firebase SDK (compat) ══════════════════════════════════════════ -->
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -629,6 +798,7 @@
     <script defer src="profile.js"></script> <!-- perfil de usuario -->
     <script defer src="leaderboard.js"></script>
     <script defer src="achievements.js"></script>
+    <script defer src="notifications.js"></script>
 
     <!-- Entry point: inicialización y utilidades globales -->
     <script defer src="app.js"></script>

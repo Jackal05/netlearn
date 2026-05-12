@@ -25,6 +25,36 @@ window.addEventListener('netlearn:syncsuccess', () => {
     if (profileBtn) profileBtn.style.display = 'none';
 });
 
+// ── Notificación de congelador de racha usado ─────────────────────────────────
+window.addEventListener('netlearn:freezeused', (e) => {
+    const { freezesUsed, streak } = e.detail || {};
+    const used = freezesUsed || 1;
+    Swal.fire({
+        html: `
+            <div style="text-align:center;padding:8px 0;">
+                <div style="font-size:44px;margin-bottom:10px;">🧊</div>
+                <div style="font-size:1.1rem;font-weight:800;color:var(--text-color);margin-bottom:6px;">
+                    ¡Congelador${used > 1 ? 'es' : ''} usado${used > 1 ? 's' : ''}!
+                </div>
+                <div style="font-size:0.9rem;color:var(--text-muted);line-height:1.5;">
+                    ${used === 1
+                        ? 'Un congelador protegió tu racha mientras no podías entrar.'
+                        : `${used} congeladores protegieron tu racha mientras no podías entrar.`}
+                    <br>Tu racha de <strong style="color:#f97316;">${streak} días</strong> sigue intacta. 🔥
+                </div>
+            </div>`,
+        showConfirmButton: true,
+        confirmButtonText: '¡Genial!',
+        confirmButtonColor: '#3b82f6',
+        background: 'var(--card-bg)',
+        color: 'var(--text-color)',
+        customClass: { popup: 'swal-themed' },
+        timer: 8000,
+        timerProgressBar: true
+    });
+    updateStatsDisplay();
+});
+
 /**
  * Fuerza un reintento de sincronización con Firestore.
  * @param {boolean} fromProfile - Si la llamada viene del perfil (feedback con Swal)
@@ -78,7 +108,7 @@ function updateStatsDisplay() {
     if (nodesDisplay) nodesDisplay.textContent = stats.nodes;
 
     const streakEl = document.getElementById('streak');
-    if (streakEl) streakEl.textContent = stats.streak;
+    if (streakEl) streakEl.textContent = DB.getEffectiveStreak();
 
     const livesDisplay = document.getElementById('energy-display');
     if (livesDisplay) livesDisplay.textContent = DB.isPro() ? '\u221e' : stats.lives;
@@ -102,6 +132,28 @@ function updateStatsDisplay() {
     }
 
     renderLessonEnergy(stats.lives);
+    updateXPBoostBadge();
+}
+
+/** Muestra u oculta el badge de boost XP en el header con el tiempo restante. */
+function updateXPBoostBadge() {
+    const badge = document.getElementById('xp-boost-badge');
+    const timer = document.getElementById('xp-boost-timer');
+    if (!badge) return;
+
+    const inv = DB.getInventory();
+    const activeUntil = inv.xpMultiplierActiveUntil;
+
+    if (!activeUntil || Date.now() >= activeUntil) {
+        badge.style.display = 'none';
+        return;
+    }
+
+    badge.style.display = 'flex';
+    const msLeft = activeUntil - Date.now();
+    const hLeft  = Math.floor(msLeft / 3600000);
+    const mLeft  = Math.floor((msLeft % 3600000) / 60000);
+    if (timer) timer.textContent = hLeft > 0 ? `${hLeft}h` : `${mLeft}m`;
 }
 
 // --- Energy (Lives) Visual ---

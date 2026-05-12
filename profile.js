@@ -88,6 +88,10 @@ function updateProfileStats() {
     if (profileName) profileName.textContent = displayName || 'Usuario';
     if (profileEmail) profileEmail.textContent = displayEmail || 'Sin correo registrado';
 
+    // Toggle de notificaciones email
+    const emailToggle = document.getElementById('email-notif-toggle');
+    if (emailToggle) emailToggle.checked = DB.getEmailNotifications();
+
     // Badge de plan
     const planBadge = document.getElementById('profile-plan-badge');
     if (planBadge) {

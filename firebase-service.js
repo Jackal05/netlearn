@@ -379,6 +379,7 @@ class FirebaseDB {
             'user.lastLogin':            this.data.user.lastLogin,
             'user.hasTakenPlacementTest': this.data.user.hasTakenPlacementTest,
             'user.nameChanges':          this.data.user.nameChanges ?? 0,
+            'user.emailNotifications':   this.data.user.emailNotifications ?? true,
             stats:                       this.data.stats,
             ...progressFields,
             inventory:                   this.data.inventory,
@@ -830,31 +831,86 @@ class FirebaseDB {
      * Sincroniza la racha llamando a la Cloud Function syncStreak.
      * El servidor es la fuente de verdad para evitar manipulación del cliente.
      */
+    /**
+     * Devuelve la racha efectiva del usuario sin esperar al servidor.
+     * Si el último login fue hace 2+ días y no hay congeladores suficientes,
+     * devuelve 0 para reflejar que la racha está rota.
+     */
+    getEffectiveStreak() {
+        const streak = this.data.stats.streak || 0;
+        if (streak === 0) return 0;
+
+        const lastLoginDate = this.data.stats.lastLoginDate;
+        if (!lastLoginDate) return streak;
+
+        const today = new Date().toISOString().split('T')[0];
+        if (lastLoginDate >= today) return streak; // ya sincronizado hoy
+
+        const MS_PER_DAY = 86400000;
+        const daysSince = Math.round(
+            (new Date(today).getTime() - new Date(lastLoginDate).getTime()) / MS_PER_DAY
+        );
+
+        if (daysSince <= 1) return streak; // consecutivo o de hoy
+
+        const daysMissed = daysSince - 1;
+        const freezes = this.data.inventory?.streakFreezes || 0;
+        return freezes >= daysMissed ? streak : 0;
+    }
+
     async updateStreak() {
         try {
             const syncStreakFn = functions.httpsCallable('syncStreak');
             const result = await syncStreakFn();
-            const { changed, streak, lastLogin } = result.data;
+            const { changed, streak, lastLogin, freezesUsed } = result.data;
 
             if (changed) {
                 this.data.stats.streak = streak;
                 this.data.stats.lastLoginDate = lastLogin;
                 // No hace falta _scheduleSave: el servidor ya actualizó Firestore
             }
+
+            if (freezesUsed > 0) {
+                // Actualizar el inventario local con lo que el servidor consumió
+                if (this.data.inventory) {
+                    this.data.inventory.streakFreezes = Math.max(0, (this.data.inventory.streakFreezes || 0) - freezesUsed);
+                }
+                window.dispatchEvent(new CustomEvent('netlearn:freezeused', {
+                    detail: { freezesUsed, streak }
+                }));
+            }
         } catch (e) {
             console.warn('syncStreak CF no disponible, usando cálculo local —', e.message);
-            // Fallback local (útil en desarrollo con emuladores apagados)
             const today = new Date().toISOString().split('T')[0];
             const lastLogin = this.data.stats.lastLoginDate;
             if (lastLogin !== today) {
-                const yesterday = new Date();
-                yesterday.setDate(yesterday.getDate() - 1);
-                const yesterdayStr = yesterday.toISOString().split('T')[0];
-                this.data.stats.streak = (!lastLogin)
-                    ? 1
-                    : (lastLogin === yesterdayStr ? this.data.stats.streak + 1 : 1);
+                const MS_PER_DAY = 86400000;
+                const daysSince = lastLogin
+                    ? Math.round((new Date(today).getTime() - new Date(lastLogin).getTime()) / MS_PER_DAY)
+                    : null;
+                const daysMissed = daysSince ? daysSince - 1 : 0;
+                const freezes = this.data.inventory?.streakFreezes || 0;
+
+                let localFreezesUsed = 0;
+                if (!lastLogin) {
+                    this.data.stats.streak = 1;
+                } else if (daysSince === 1) {
+                    this.data.stats.streak = this.data.stats.streak + 1;
+                } else if (freezes >= daysMissed) {
+                    localFreezesUsed = daysMissed;
+                    this.data.inventory.streakFreezes -= daysMissed;
+                    this.data.stats.streak = this.data.stats.streak + 1;
+                } else {
+                    this.data.stats.streak = 1;
+                }
                 this.data.stats.lastLoginDate = today;
                 this._scheduleSave();
+
+                if (localFreezesUsed > 0) {
+                    window.dispatchEvent(new CustomEvent('netlearn:freezeused', {
+                        detail: { freezesUsed: localFreezesUsed, streak: this.data.stats.streak }
+                    }));
+                }
             }
         }
     }
@@ -998,6 +1054,15 @@ class FirebaseDB {
         // If no expiry date is set (legacy), trust the plan flag
         if (!expiresAt) return true;
         return expiresAt > Date.now();
+    }
+
+    getEmailNotifications() {
+        return this.data.user?.emailNotifications ?? true;
+    }
+
+    setEmailNotifications(value) {
+        this.data.user.emailNotifications = !!value;
+        this._scheduleSave();
     }
 
     /**

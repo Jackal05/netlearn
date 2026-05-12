@@ -8,112 +8,38 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-// ─── Node Store ───────────────────────────────────────────────────────────────
+// ─── Store View ───────────────────────────────────────────────────────────────
 
-function showStoreModal() {
-    const currentNodes = DB.data.stats.nodes || 0;
-
-    Swal.fire({
-        html: `
-            <div class="store-modal-container">
-                <button class="modal-close-btn" onclick="Swal.close()" aria-label="Cerrar">&times;</button>
-                <div class="store-header">
-                    <h2>Tienda de <span style="color: #00D4E8;">Nodos</span></h2>
-                    <p>Adquiere nodos para desbloquear lecciones y personalizar tu experiencia.</p>
-                </div>
-                
-                <div class="store-balance">
-                    <svg class="store-balance-icon" viewBox="0 0 100 100" aria-hidden="true">
-                        <polygon points="50,95 85,75 85,35 50,15 15,35 15,75" fill="#2D0060"></polygon>
-                        <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                        <circle cx="50" cy="50" r="6" fill="#0D1B2A"></circle>
-                        <circle cx="30" cy="40" r="4" fill="#0D1B2A"></circle>
-                        <circle cx="70" cy="40" r="4" fill="#0D1B2A"></circle>
-                        <circle cx="50" cy="75" r="4" fill="#0D1B2A"></circle>
-                        <path d="M30 40 L50 50 L70 40 M50 50 L50 75" stroke="#0D1B2A" stroke-width="3" fill="none"></path>
-                    </svg>
-                    <div class="store-balance-text">Tu saldo actual:</div>
-                    <div class="store-balance-amount">${currentNodes}</div>
-                </div>
-
-                <div class="store-grid">
-                    <!-- Paquete Básico -->
-                    <div class="store-item">
-                        <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
-                            <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                            <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
-                        </svg>
-                        <div class="store-item-title">Paquete Básico</div>
-                        <div class="store-item-amount">250 Nodos</div>
-                        <button class="store-item-btn" onclick="buyNodes(250, 0.99)">$0.99 USD</button>
-                    </div>
-
-                    <!-- Paquete Popular -->
-                    <div class="store-item popular">
-                        <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
-                            <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                            <polygon points="50,80 75,65 75,35 50,20 25,35 25,65" fill="#2D0060"></polygon>
-                            <circle cx="50" cy="50" r="15" fill="#00D4E8"></circle>
-                        </svg>
-                        <div class="store-item-title">Paquete Avanzado</div>
-                        <div class="store-item-amount">800 Nodos</div>
-                        <button class="store-item-btn" onclick="buyNodes(800, 2.99)">$2.99 USD</button>
-                    </div>
-
-                    <!-- Paquete Experto -->
-                    <div class="store-item">
-                        <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
-                            <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                            <polygon points="50,85 80,68 80,32 50,15 20,32 20,68" fill="#2D0060"></polygon>
-                            <polygon points="50,75 70,60 70,40 50,25 30,40 30,60" fill="#00D4E8"></polygon>
-                            <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
-                        </svg>
-                        <div class="store-item-title">Paquete Experto</div>
-                        <div class="store-item-amount">1,500 Nodos</div>
-                        <button class="store-item-btn" onclick="buyNodes(1500, 4.99)">$4.99 USD</button>
-                    </div>
-                </div>
-
-                <div class="store-header" style="margin-top: 30px;">
-                    <h2>Bazar de <span style="color: #f59e0b;">Artículos</span></h2>
-                    <p>Usa tus nodos para ventajas exclusivas.</p>
-                </div>
-                
-                <div class="store-grid" style="margin-bottom: 20px;">
-                    <!-- Congelador de Racha -->
-                    <div class="store-item">
-                        <div style="font-size: 40px; color: #3b82f6; text-shadow: 0 0 15px rgba(59, 130, 246, 0.4); margin-bottom: 10px;">
-                            <i class="fas fa-snowflake"></i>
-                        </div>
-                        <div class="store-item-title">Congelador de Racha</div>
-                        <div class="store-item-amount" style="font-size: 13px; font-weight: 500;">Protege tu racha si un día no puedes estudiar.</div>
-                        <button class="store-item-btn" style="background: var(--surface-bg); border: 1px solid var(--input-border); color: var(--text-color);" onclick="buyStoreItem('streak_freeze', 200)">
-                            <span style="color: #00D4E8; font-weight: 800; margin-right: 5px;">200</span> Nodos
-                        </button>
-                    </div>
-
-                    <!-- Multiplicador de XP -->
-                    <div class="store-item">
-                        <div style="font-size: 40px; color: #f59e0b; text-shadow: 0 0 15px rgba(245, 158, 11, 0.4); margin-bottom: 10px;">
-                            <i class="fas fa-bolt"></i>
-                        </div>
-                        <div class="store-item-title">Multiplicador XP (24h)</div>
-                        <div class="store-item-amount" style="font-size: 13px; font-weight: 500;">Gana el doble de puntos de experiencia todo el día.</div>
-                        <button class="store-item-btn" style="background: var(--surface-bg); border: 1px solid var(--input-border); color: var(--text-color);" onclick="buyStoreItem('xp_multiplier', 150)">
-                            <span style="color: #00D4E8; font-weight: 800; margin-right: 5px;">150</span> Nodos
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `,
-        showConfirmButton: false,
-        showCloseButton: false,
-        width: '850px',
-        background: 'var(--card-bg)',
-        color: 'var(--text-color)',
-        customClass: { popup: 'store-popup' }
+function showStoreView() {
+    ['lesson-list-view', 'profile-view'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
     });
+    const header = document.getElementById('dashboard-header');
+    if (header) header.style.display = 'none';
+
+    // Mostrar/ocultar sección Pro según plan del usuario
+    const proSection = document.getElementById('store-pro-section');
+    if (proSection) proSection.style.display = DB.isPro() ? 'none' : 'block';
+
+    updateStoreBalance();
+    document.getElementById('store-view').style.display = 'block';
 }
+
+function hideStoreView() {
+    document.getElementById('store-view').style.display = 'none';
+    document.getElementById('lesson-list-view').style.display = 'block';
+    const header = document.getElementById('dashboard-header');
+    if (header) header.style.display = 'flex';
+}
+
+function updateStoreBalance() {
+    const el = document.getElementById('store-balance-display');
+    if (el) el.textContent = DB.data.stats.nodes ?? 0;
+}
+
+// Alias para compatibilidad con el botón del header
+function showStoreModal() { showStoreView(); }
 
 function buyStoreItem(itemType, cost) {
     Swal.fire({
@@ -145,6 +71,7 @@ function buyStoreItem(itemType, cost) {
 
                 // Actualizar interfaz para reflejar los nuevos cambios
                 updateStatsDisplay();
+                updateStoreBalance();
                 if (typeof updateProfileStats === 'function') updateProfileStats();
 
             } else {
@@ -192,7 +119,7 @@ function buyNodes(amount, price) {
                     <button class="btn-checkout-pay" onclick="processNodesPayment(${amount})" style="background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);">
                         <i class="fas fa-shield-check"></i> Pagar de forma segura
                     </button>
-                    <button class="btn-checkout-cancel" onclick="showStoreModal()">Cancelar</button>
+                    <button class="btn-checkout-cancel" onclick="Swal.close()">Cancelar</button>
                 </div>
             </div>
         `,
@@ -246,109 +173,98 @@ async function processNodesPayment(amount) {
 function showUpgradeModal() {
     Swal.fire({
         html: `
-            <div class="premium-modal-container">
-                <button class="modal-close-btn" onclick="Swal.close()" aria-label="Cerrar">&times;</button>
-                <!-- Lado Izquierdo: Beneficios -->
-                <div class="premium-features-section">
-                    <div class="premium-header-left">
-                        <div class="premium-crown-icon"><i class="fas fa-crown"></i></div>
-                        <h2>NetLearn <span class="text-gradient">Pro</span></h2>
-                        <p>Lleva tu aprendizaje al siguiente nivel con herramientas exclusivas diseñadas para acelerar tu progreso.</p>
-                    </div>
-                    
-                    <div class="premium-benefits">
-                        <div class="benefit-item">
-                            <div class="benefit-icon"><i class="fas fa-infinity"></i></div>
-                            <div class="benefit-text">
-                                <h4>Vidas Ilimitadas</h4>
-                                <p>Aprende sin pausas ni interrupciones. Equivócate y sigue practicando.</p>
-                            </div>
-                        </div>
-                        <div class="benefit-item">
-                            <div class="benefit-icon"><i class="fas fa-unlock-alt"></i></div>
-                            <div class="benefit-text">
-                                <h4>Acceso Total</h4>
-                                <p>Desbloquea el módulo de Redes Avanzadas y contenido exclusivo.</p>
-                            </div>
-                        </div>
-                        <div class="benefit-item">
-                            <div class="benefit-icon"><i class="fas fa-certificate"></i></div>
-                            <div class="benefit-text">
-                                <h4>Certificado Oficial</h4>
-                                <p>Obtén un diploma verificable al finalizar tu ruta de aprendizaje.</p>
-                            </div>
-                        </div>
-                        <div class="benefit-item">
-                            <div class="benefit-icon"><i class="fas fa-snowflake"></i></div>
-                            <div class="benefit-text">
-                                <h4>Protector de Racha</h4>
-                                <p>Congela tu racha hasta 2 veces por mes para esos días ocupados.</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+        <div class="pm-wrap">
+            <!-- ── Columna izquierda: hero + beneficios ── -->
+            <div class="pm-left">
+                <div class="pm-left-glow"></div>
+                <div class="pm-crown"><i class="fas fa-crown"></i></div>
+                <h2 class="pm-title">NetLearn <span>Pro</span></h2>
+                <p class="pm-subtitle">Desbloquea tu potencial completo.<br>Sin límites, sin esperas.</p>
 
-                <!-- Lado Derecho: Precios -->
-                <div class="premium-pricing-section">
-                    <div class="pricing-header">
-                        <h3>Elige tu plan</h3>
-                        <p>Cancela en cualquier momento</p>
-                    </div>
-
-                    <div class="pricing-options">
-                        <label class="pricing-card recommended">
-                            <input type="radio" name="billing" value="annual" checked>
-                            <div class="pricing-card-content">
-                                <div class="discount-badge">AHORRA 33%</div>
-                                <div class="pricing-info">
-                                    <span class="plan-name">Anual</span>
-                                    <div class="plan-price-box">
-                                        <span class="plan-price">$3.33</span>
-                                        <span class="plan-period">/mes</span>
-                                    </div>
-                                </div>
-                                <div class="plan-total">Facturado $39.99 anualmente</div>
-                            </div>
-                        </label>
-
-                        <label class="pricing-card">
-                            <input type="radio" name="billing" value="monthly">
-                            <div class="pricing-card-content">
-                                <div class="pricing-info">
-                                    <span class="plan-name">Mensual</span>
-                                    <div class="plan-price-box">
-                                        <span class="plan-price">$4.99</span>
-                                        <span class="plan-period">/mes</span>
-                                    </div>
-                                </div>
-                                <div class="plan-total">Facturado mensualmente</div>
-                            </div>
-                        </label>
-                    </div>
-
-                    <div class="pricing-footer">
-                        <button class="btn-premium-cta" onclick="activatePro()">
-                            <span>Continuar</span>
-                            <i class="fas fa-arrow-right"></i>
-                        </button>
-                        <p class="premium-guarantee"><i class="fas fa-shield-alt"></i> Pago 100% seguro y encriptado</p>
-                    </div>
-                </div>
+                <ul class="pm-benefits">
+                    <li>
+                        <span class="pm-ben-icon" style="--c:#818cf8;--bg:rgba(129,140,248,0.15)"><i class="fas fa-infinity"></i></span>
+                        <span class="pm-ben-text"><strong>Vidas ilimitadas</strong> — aprende sin pausas</span>
+                    </li>
+                    <li>
+                        <span class="pm-ben-icon" style="--c:#34d399;--bg:rgba(52,211,153,0.15)"><i class="fas fa-unlock-alt"></i></span>
+                        <span class="pm-ben-text"><strong>Acceso total</strong> — módulos y contenido exclusivo</span>
+                    </li>
+                    <li>
+                        <span class="pm-ben-icon" style="--c:#f59e0b;--bg:rgba(245,158,11,0.15)"><i class="fas fa-certificate"></i></span>
+                        <span class="pm-ben-text"><strong>Certificado oficial</strong> — diploma verificable</span>
+                    </li>
+                    <li>
+                        <span class="pm-ben-icon" style="--c:#60a5fa;--bg:rgba(96,165,250,0.15)"><i class="fas fa-snowflake"></i></span>
+                        <span class="pm-ben-text"><strong>Protector de racha</strong> — congela días ocupados</span>
+                    </li>
+                </ul>
             </div>
-        `,
+
+            <!-- ── Columna derecha: precios ── -->
+            <div class="pm-right">
+                <button class="pm-close" onclick="Swal.close()" aria-label="Cerrar"><i class="fas fa-times"></i></button>
+
+                <p class="pm-right-label">Elige tu plan</p>
+                <p class="pm-right-sub">Cancela cuando quieras</p>
+
+                <div class="pm-plans">
+                    <label class="pm-plan pm-plan--featured" id="pm-plan-annual">
+                        <input type="radio" name="billing" value="annual" checked onchange="pmSelectPlan('annual')">
+                        <div class="pm-plan-badge">AHORRA 33%</div>
+                        <div class="pm-plan-top">
+                            <span class="pm-plan-name">Anual</span>
+                            <div class="pm-plan-price"><span>$3.33</span><small>/mes</small></div>
+                        </div>
+                        <div class="pm-plan-total">Facturado $39.99 al año</div>
+                        <div class="pm-plan-radio"><i class="fas fa-check"></i></div>
+                    </label>
+
+                    <label class="pm-plan" id="pm-plan-monthly">
+                        <input type="radio" name="billing" value="monthly" onchange="pmSelectPlan('monthly')">
+                        <div class="pm-plan-top">
+                            <span class="pm-plan-name">Mensual</span>
+                            <div class="pm-plan-price"><span>$4.99</span><small>/mes</small></div>
+                        </div>
+                        <div class="pm-plan-total">Facturado cada mes</div>
+                        <div class="pm-plan-radio"><i class="fas fa-check"></i></div>
+                    </label>
+                </div>
+
+                <button class="pm-cta" onclick="activateProFromModal()">
+                    <i class="fas fa-crown"></i>
+                    Continuar con Pro
+                    <i class="fas fa-arrow-right"></i>
+                </button>
+
+                <p class="pm-secure"><i class="fas fa-lock"></i> Pago seguro · Stripe &amp; PayPal</p>
+            </div>
+        </div>`,
         showConfirmButton: false,
         showCloseButton: false,
-        customClass: { popup: 'premium-popup' },
-        width: '980px',
+        customClass: { popup: 'pm-popup' },
+        width: '860px',
         padding: '0',
         background: 'transparent'
     });
 }
 
-function activatePro() {
-    const selectedPlan = document.querySelector('input[name="billing"]:checked')?.value || 'annual';
-    const planName = selectedPlan === 'annual' ? 'Pro Anual' : 'Pro Mensual';
-    const planPrice = selectedPlan === 'annual' ? '$39.99' : '$4.99';
+function activateProFromModal() {
+    const plan = document.querySelector('input[name="billing"]:checked')?.value || 'annual';
+    activateProWithPlan(plan);
+}
+
+function pmSelectPlan(plan) {
+    const annual  = document.getElementById('pm-plan-annual');
+    const monthly = document.getElementById('pm-plan-monthly');
+    if (!annual || !monthly) return;
+    annual.classList.toggle('pm-plan--featured', plan === 'annual');
+    monthly.classList.toggle('pm-plan--featured', plan === 'monthly');
+}
+
+function activateProWithPlan(selectedPlan) {
+    const planName   = selectedPlan === 'annual' ? 'Pro Anual' : 'Pro Mensual';
+    const planPrice  = selectedPlan === 'annual' ? '$39.99' : '$4.99';
     const planPeriod = selectedPlan === 'annual' ? 'por año' : 'por mes';
 
     Swal.fire({
@@ -682,10 +598,15 @@ function checkPaymentStatus() {
 
 if (typeof window !== 'undefined') {
     window.showStoreModal = showStoreModal;
+    window.showStoreView = showStoreView;
+    window.hideStoreView = hideStoreView;
+    window.updateStoreBalance = updateStoreBalance;
     window.buyNodes = buyNodes;
     window.processNodesPayment = processNodesPayment;
-    window.showUpgradeModal = showUpgradeModal;
-    window.activatePro = activatePro;
+    window.showUpgradeModal      = showUpgradeModal;
+    window.pmSelectPlan          = pmSelectPlan;
+    window.activateProFromModal  = activateProFromModal;
+    window.activateProWithPlan   = activateProWithPlan;
     window.processPayment = processPayment;
     window.showManageProModal = showManageProModal;
     window.confirmCancelSubscription = confirmCancelSubscription;

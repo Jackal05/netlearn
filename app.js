@@ -89,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateStatsDisplay();
         renderLessonList();
         checkPaymentStatus(); // Verificar si venimos de un pago exitoso
+        if (typeof checkInAppNotification === 'function') checkInAppNotification();
 
         // Iniciar loop de regeneración de vidas (cada segundo)
         if (lifeRegenInterval) clearInterval(lifeRegenInterval);
