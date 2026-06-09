@@ -30,10 +30,17 @@ service cloud.firestore {
                   && validUserData(request.resource.data)
                   && validUserFields(request.resource.data.user)
                   && validStatsFields(request.resource.data.stats)
+                  && validInventoryFields(request.resource.data)
                   && request.resource.data.user.plan       == resource.data.user.plan
                   && (request.resource.data.user.email     == resource.data.user.email
                       || request.resource.data.user.email  == request.auth.token.email)
-                  && request.resource.data.user.joinedDate == resource.data.user.joinedDate;
+                  && request.resource.data.user.joinedDate == resource.data.user.joinedDate
+                  // Campos de monetización: SOLO Cloud Functions (Admin SDK) puede
+                  // escribirlos. Sin esto, un usuario Pro podía extender su propia
+                  // proExpiresAt indefinidamente desde el cliente (el cron de
+                  // expiración nunca lo bajaría a Free). Se usa .get() porque estos
+                  // campos pueden no existir en documentos legacy.
+                  && serverFieldsUnchanged(request.resource.data.user, resource.data.user);
 
 
       // Borrado: no permitido desde el cliente (solo Cloud Functions/Admin)
@@ -115,6 +122,33 @@ service cloud.firestore {
           && s.nodes  is int && s.nodes  >= 0  && s.nodes   <= 10000000
           && s.streak is int && s.streak >= 0  && s.streak  <= 3650
           && s.lives  is int && s.lives  >= 0  && s.lives   <= 5;
+    }
+
+    // Valida la sección 'inventory' (si existe en la escritura):
+    //   • streakFreezes: entero no negativo con techo razonable
+    //   • xpMultiplierActiveUntil: timestamp ms o null (máx. ~48h al futuro)
+    function validInventoryFields(data) {
+      return !('inventory' in data)
+          || (data.inventory is map
+              && data.inventory.get('streakFreezes', 0) is int
+              && data.inventory.get('streakFreezes', 0) >= 0
+              && data.inventory.get('streakFreezes', 0) <= 500
+              && (data.inventory.get('xpMultiplierActiveUntil', null) == null
+                  || (data.inventory.get('xpMultiplierActiveUntil', 0) is int
+                      && data.inventory.get('xpMultiplierActiveUntil', 0) <= request.time.toMillis() + 172800000)));
+    }
+
+    // Los campos controlados por el servidor no pueden cambiar en un update
+    // del cliente. Se compara con .get(campo, null) para tolerar documentos
+    // legacy donde el campo aún no existe.
+    function serverFieldsUnchanged(newUser, oldUser) {
+      return newUser.get('proSince', null)             == oldUser.get('proSince', null)
+          && newUser.get('proExpiresAt', null)         == oldUser.get('proExpiresAt', null)
+          && newUser.get('productId', null)            == oldUser.get('productId', null)
+          && newUser.get('paymentProvider', null)      == oldUser.get('paymentProvider', null)
+          && newUser.get('paypalSubscriptionId', null) == oldUser.get('paypalSubscriptionId', null)
+          && newUser.get('lastExpiryWarningAt', null)  == oldUser.get('lastExpiryWarningAt', null)
+          && newUser.get('cancelledAt', null)          == oldUser.get('cancelledAt', null);
     }
 
   }

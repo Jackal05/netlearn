@@ -52,7 +52,10 @@ function showStreakBanner(streak) {
 
     if (hour >= 21) {
         urgency = 'urgent';
-        msg = `Solo quedan ${23 - hour}h antes de la medianoche. ¡No dejes que se rompa!`;
+        const hoursLeft = 24 - hour;
+        msg = hoursLeft <= 1
+            ? '¡Queda menos de 1 hora antes de la medianoche! ¡No dejes que se rompa!'
+            : `Solo quedan ${hoursLeft}h antes de la medianoche. ¡No dejes que se rompa!`;
     } else if (hour >= 17) {
         urgency = 'warning';
         msg = 'La tarde avanza. Haz al menos una lección para mantenerla.';

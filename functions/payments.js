@@ -10,9 +10,15 @@ const { Logtail } = require('@logtail/node');
 //  LOGGER — Better Stack (Logtail)
 // ═══════════════════════════════════════════════════════════════════════
 let logger;
-try {
-  logger = new Logtail(process.env.BETTER_STACK_TOKEN);
-} catch (e) {
+if (process.env.BETTER_STACK_TOKEN) {
+  try {
+    logger = new Logtail(process.env.BETTER_STACK_TOKEN);
+  } catch (e) {
+    logger = console;
+  }
+} else {
+  // Sin token configurado, usar console explícitamente: un Logtail sin token
+  // puede construirse sin error y descartar los logs silenciosamente.
   logger = console;
 }
 
@@ -207,7 +213,7 @@ exports.createCheckoutSession = onCall({ region: 'us-central1' }, async (request
                     },
                 ],
                 mode: 'payment', // Cambiar a 'subscription' si es necesario
-                success_url: `${process.env.FRONTEND_URL}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+                success_url: `${process.env.FRONTEND_URL}/?payment=success&type=${product.type}&session_id={CHECKOUT_SESSION_ID}`,
                 cancel_url: `${process.env.FRONTEND_URL}/?payment=cancel`,
                 metadata: {
                     uid: uid,
@@ -234,7 +240,7 @@ exports.createCheckoutSession = onCall({ region: 'us-central1' }, async (request
                         custom_id: `${uid}|${productId}`,
                         subscriber: { email_address: userEmail || '' },
                         application_context: {
-                            return_url: `${process.env.FRONTEND_URL}/?payment=success`,
+                            return_url: `${process.env.FRONTEND_URL}/?payment=success&type=subscription`,
                             cancel_url: `${process.env.FRONTEND_URL}/?payment=cancel`,
                             user_action: 'SUBSCRIBE_NOW',
                             payment_method: {
@@ -265,7 +271,7 @@ exports.createCheckoutSession = onCall({ region: 'us-central1' }, async (request
                             }),
                         }],
                         applicationContext: {
-                            returnUrl: `${process.env.FRONTEND_URL}/?payment=success`,
+                            returnUrl: `${process.env.FRONTEND_URL}/?payment=success&type=nodes`,
                             cancelUrl: `${process.env.FRONTEND_URL}/?payment=cancel`,
                             userAction: 'PAY_NOW',
                         },
@@ -314,18 +320,29 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
             const userRef = db.collection('users').doc(uid);
 
             if (type === 'subscription') {
-                const productId = session.metadata.productId;
-                const isAnnual = productId === 'pro_annual';
-                const proSince = Date.now();
-                const proExpiresAt = proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
-                await userRef.update({
-                    'user.plan': 'pro',
-                    'user.proSince': proSince,
-                    'user.proExpiresAt': proExpiresAt,
-                    'user.productId': productId || 'pro_annual',
-                    'user.paymentProvider': 'stripe',
-                });
-                logger.info('Plan Pro activado via Stripe', { uid, productId, proExpiresAt: new Date(proExpiresAt).toISOString() });
+                // Anti-replay: Stripe reintenta webhooks — sin esto, una re-entrega
+                // tardía reiniciaría proSince/proExpiresAt con la fecha del reintento.
+                const usedRef = db.collection('_usedPayments').doc(session.id);
+                const usedSnap = await usedRef.get();
+                if (usedSnap.exists) {
+                    logger.warn('Webhook Stripe (subscription) duplicado ignorado', { sessionId: session.id, uid });
+                } else {
+                    const productId = session.metadata.productId;
+                    const isAnnual = productId === 'pro_annual';
+                    const proSince = Date.now();
+                    const proExpiresAt = proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
+                    const batch = db.batch();
+                    batch.update(userRef, {
+                        'user.plan': 'pro',
+                        'user.proSince': proSince,
+                        'user.proExpiresAt': proExpiresAt,
+                        'user.productId': productId || 'pro_annual',
+                        'user.paymentProvider': 'stripe',
+                    });
+                    batch.set(usedRef, { uid, redeemedAt: Date.now(), type: 'subscription', source: 'stripe' });
+                    await batch.commit();
+                    logger.info('Plan Pro activado via Stripe', { uid, productId, proExpiresAt: new Date(proExpiresAt).toISOString() });
+                }
             } else if (type === 'nodes') {
                 // Anti-replay: verificar que este session_id no haya sido procesado antes.
                 // Stripe puede reenviar webhooks por reintentos — sin esto se acreditarían nodos dobles.
@@ -450,20 +467,47 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
     try {
         // ── Paquetes de Nodos (pago único, Orders API) ────────────────────────
         if (event.event_type === 'CHECKOUT.ORDER.APPROVED') {
-            const captureResponse = await ordersController.captureOrder({
-                id: event.resource.id,
-                prefer: 'return=representation',
-            });
-            const body = captureResponse.result;
-            if (body.status === 'COMPLETED') {
-                const customId = body.purchaseUnits[0].customId;
-                if (customId) {
-                    const meta = JSON.parse(customId);
-                    if (meta.type === 'nodes') {
-                        await db.collection('users').doc(meta.uid).update({
-                            'stats.nodes': admin.firestore.FieldValue.increment(parseInt(meta.amount, 10)),
-                        });
-                        logger.info('Nodos añadidos via PayPal', { uid: meta.uid, amount: meta.amount, orderId: event.resource.id });
+            const orderId = event.resource.id;
+            const usedRef = db.collection('_usedPayments').doc(`paypal_order_${orderId}`);
+
+            // Anti-replay: PayPal reenvía webhooks. Sin esta marca, una
+            // re-entrega del evento acreditaba los nodos por segunda vez.
+            const usedSnap = await usedRef.get();
+            if (usedSnap.exists) {
+                logger.warn('Webhook PayPal (order) duplicado ignorado', { orderId });
+            } else {
+                let body = null;
+                try {
+                    const captureResponse = await ordersController.captureOrder({
+                        id: orderId,
+                        prefer: 'return=representation',
+                    });
+                    body = captureResponse.result;
+                } catch (capErr) {
+                    // ORDER_ALREADY_CAPTURED: la orden ya fue capturada en un intento
+                    // anterior. Responder 200 — devolver 500 hacía que PayPal
+                    // reintentara el webhook indefinidamente.
+                    if (/ALREADY_CAPTURED/i.test(capErr?.message || '') || capErr?.statusCode === 422) {
+                        logger.warn('Orden PayPal ya capturada previamente', { orderId });
+                        return res.status(200).send('OK');
+                    }
+                    throw capErr;
+                }
+
+                if (body && body.status === 'COMPLETED') {
+                    const customId = body.purchaseUnits[0].customId;
+                    if (customId) {
+                        const meta = JSON.parse(customId);
+                        const amount = parseInt(meta.amount, 10);
+                        if (meta.type === 'nodes' && meta.uid && Number.isFinite(amount) && amount > 0) {
+                            const batch = db.batch();
+                            batch.update(db.collection('users').doc(meta.uid), {
+                                'stats.nodes': admin.firestore.FieldValue.increment(amount),
+                            });
+                            batch.set(usedRef, { uid: meta.uid, redeemedAt: Date.now(), type: 'nodes', source: 'paypal' });
+                            await batch.commit();
+                            logger.info('Nodos añadidos via PayPal', { uid: meta.uid, amount, orderId });
+                        }
                     }
                 }
             }
@@ -475,9 +519,14 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
             const [uid, productId] = (sub.custom_id || '').split('|');
             if (uid && productId) {
                 const isAnnual = productId === 'pro_annual';
+                const userRef = db.collection('users').doc(uid);
+                const userSnap = await userRef.get();
+                const currentExp = userSnap.exists ? (userSnap.data().user?.proExpiresAt || 0) : 0;
                 const proSince = Date.now();
-                const proExpiresAt = proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
-                await db.collection('users').doc(uid).update({
+                // max(): si el evento llega duplicado o tarde (tras renovaciones),
+                // no retrocede una expiración ya extendida.
+                const proExpiresAt = Math.max(currentExp, proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000);
+                await userRef.update({
                     'user.plan': 'pro',
                     'user.proSince': proSince,
                     'user.proExpiresAt': proExpiresAt,
@@ -507,8 +556,13 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                     const userDoc = snap.docs[0];
                     const productId = userDoc.data().user?.productId || 'pro_monthly';
                     const isAnnual = productId === 'pro_annual';
-                    const currentExp = userDoc.data().user?.proExpiresAt || Date.now();
-                    const newExpiry = Math.max(currentExp, Date.now()) + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
+                    const cycleMs = (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
+                    const currentExp = userDoc.data().user?.proExpiresAt || 0;
+                    // max(actual, ahora + ciclo): idempotente ante webhooks duplicados
+                    // y corrige el doble crédito del primer cobro — antes ACTIVATED
+                    // daba 30 días y el primer PAYMENT.SALE.COMPLETED sumaba otros 30
+                    // (60 días por un solo pago mensual).
+                    const newExpiry = Math.max(currentExp, Date.now() + cycleMs);
                     await userDoc.ref.update({
                         'user.plan': 'pro',
                         'user.proExpiresAt': newExpiry,

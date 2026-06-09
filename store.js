@@ -531,6 +531,9 @@ function confirmCancelSubscription() {
 function checkPaymentStatus() {
     const urlParams = new URLSearchParams(window.location.search);
     const paymentStatus = urlParams.get('payment');
+    // 'subscription' (Pro) o 'nodes' (paquetes). Las CFs incluyen &type= en las
+    // URLs de retorno; default a subscription por compatibilidad con enlaces viejos.
+    const paymentType = urlParams.get('type') === 'nodes' ? 'nodes' : 'subscription';
 
     if (paymentStatus === 'success') {
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -538,12 +541,18 @@ function checkPaymentStatus() {
         async function waitForPlanActivation(timeoutMs = 20000) {
             const interval = 2000;
             const start = Date.now();
+            const initialNodes = DB.data?.stats?.nodes ?? 0;
             while (Date.now() - start < timeoutMs) {
                 await new Promise(r => setTimeout(r, interval));
                 try { await DB._loadFromFirestore(); } catch (_) { /* ignorar errores de red durante polling */ }
-                if (DB.isPro()) return true;
+                if (paymentType === 'nodes') {
+                    // El webhook acredita los nodos: detectar el cambio de saldo.
+                    if ((DB.data?.stats?.nodes ?? 0) !== initialNodes) return true;
+                } else if (DB.isPro()) {
+                    return true;
+                }
             }
-            return DB.isPro();
+            return paymentType === 'nodes' ? false : DB.isPro();
         }
 
         Swal.fire({
@@ -561,14 +570,28 @@ function checkPaymentStatus() {
             didOpen: () => {
                 Swal.showLoading();
                 waitForPlanActivation().then(activated => {
+                    let icon, title, message;
+                    if (paymentType === 'nodes') {
+                        icon = activated ? 'gem' : 'check';
+                        title = activated ? '¡Nodos acreditados!' : '¡Pago recibido!';
+                        message = activated
+                            ? `Tu compra se acreditó correctamente. Saldo actual: <b>${DB.data?.stats?.nodes ?? 0} Nodos</b>.`
+                            : 'Tu pago fue procesado. Los nodos se acreditarán en unos minutos; si no aparecen, recarga la página.';
+                    } else {
+                        icon = activated ? 'crown' : 'check';
+                        title = activated ? '¡Bienvenido a Pro!' : '¡Pago recibido!';
+                        message = activated
+                            ? 'Tu plan Pro ya está activo. ¡Disfruta el acceso ilimitado!'
+                            : 'Tu pago fue procesado. Si los cambios no se reflejan en unos minutos, recarga la página.';
+                    }
                     Swal.fire({
                         html: `
                             <div style="text-align: center; padding: 10px 0;">
                                 <div style="width: 80px; height: 80px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 10px 25px rgba(16, 185, 129, 0.4);">
-                                    <i class="fas fa-${activated ? 'crown' : 'check'}" style="font-size: 40px; color: white;"></i>
+                                    <i class="fas fa-${icon}" style="font-size: 40px; color: white;"></i>
                                 </div>
-                                <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">${activated ? '¡Bienvenido a Pro!' : '¡Pago recibido!'}</h2>
-                                <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">${activated ? 'Tu plan Pro ya está activo. ¡Disfruta el acceso ilimitado!' : 'Tu pago fue procesado. Si los cambios no se reflejan en unos minutos, recarga la página.'}</p>
+                                <h2 style="font-size: 28px; font-weight: 900; color: #1e293b; margin: 0 0 12px; letter-spacing: -0.5px;">${title}</h2>
+                                <p style="font-size: 16px; color: #64748b; margin: 0 0 24px; line-height: 1.6;">${message}</p>
                             </div>
                         `,
                         showConfirmButton: true,
@@ -579,6 +602,7 @@ function checkPaymentStatus() {
                         padding: '30px'
                     }).then(() => {
                         updateStatsDisplay();
+                        updateStoreBalance();
                         updateProfileStats();
                         renderLessonList();
                     });

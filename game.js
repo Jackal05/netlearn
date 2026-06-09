@@ -167,18 +167,34 @@ function updateProgress() {
 /**
  * Sanitizador de HTML para el contenido de teoria.
  * Solo permite un subconjunto seguro de etiquetas — previene XSS
- * en caso de que el contenido de Firestore sea comprometido.
- * BUG FIX: el texto de teoria se inyectaba sin ninguna restriccion.
+ * en caso de que el contenido de las lecciones sea comprometido.
+ *
+ * Usa DOMPurify (cargado en index.html) como sanitizador principal: entiende
+ * el HTML como lo hace el navegador, por lo que no es vulnerable a trucos de
+ * parsing. El fallback regex (por si el CDN no cargó) reconstruye cada
+ * etiqueta permitida SIN atributos — la versión anterior conservaba la
+ * etiqueta completa, dejando pasar handlers como <span onmouseover=...>.
  * @param {string} html
  * @returns {string}
  */
+const THEORY_ALLOWED_TAGS = ['b', 'strong', 'em', 'i', 'code', 'pre', 'br', 'ul', 'ol', 'li', 'p', 'h4', 'span'];
+
 function sanitizeTheoryHTML(html) {
     if (!html) return '';
-    const ALLOWED_TAGS = /^<(\/?)(b|strong|em|i|code|pre|br|ul|ol|li|p|h4|span)(\s[^>]*)?>$/i;
 
-    // Reemplaza todas las etiquetas: conserva las permitidas, escapa el resto
-    return String(html).replace(/<[^>]+>/g, (tag) => {
-        return ALLOWED_TAGS.test(tag) ? tag : escapeHTML(tag);
+    if (typeof DOMPurify !== 'undefined') {
+        return DOMPurify.sanitize(String(html), {
+            ALLOWED_TAGS: THEORY_ALLOWED_TAGS,
+            ALLOWED_ATTR: []
+        });
+    }
+
+    // Fallback sin DOMPurify: conservar solo el nombre de la etiqueta permitida
+    // (descartando cualquier atributo) y escapar todo lo demás.
+    const TAG_RE = new RegExp(`^<(\\/?)(${THEORY_ALLOWED_TAGS.join('|')})(\\s[^>]*)?\\/?>$`, 'i');
+    return String(html).replace(/<[^>]*>/g, (tag) => {
+        const m = tag.match(TAG_RE);
+        return m ? `<${m[1]}${m[2].toLowerCase()}>` : escapeHTML(tag);
     });
 }
 
@@ -446,6 +462,16 @@ function completeLesson() {
     // Marcar que el usuario completó una lección hoy y ocultar el banner in-app
     const uid = typeof auth !== 'undefined' && auth.currentUser ? auth.currentUser.uid : 'guest';
     const today = new Date().toISOString().split('T')[0];
+    // Limpiar marcas de días anteriores: sin esto se acumulaba una clave nueva
+    // en localStorage por cada día de uso, para siempre.
+    try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('nl_lesson_') && !key.endsWith(today)) {
+                localStorage.removeItem(key);
+            }
+        }
+    } catch (e) { /* localStorage no disponible */ }
     localStorage.setItem(`nl_lesson_${uid}_${today}`, '1');
     if (typeof onLessonCompletedNotification === 'function') onLessonCompletedNotification();
 

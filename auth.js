@@ -297,9 +297,13 @@ async function submitRegister() {
     if (!password) {
         passwordInput.classList.add('input-error');
         hasError = true;
+    } else if (password.length < 8) {
+        passwordInput.classList.add('input-error');
+        setRegHint('hint-confirm', 'La contraseña debe tener al menos 8 caracteres', 'error');
+        hasError = true;
     } else if (score < 2) {
         passwordInput.classList.add('input-error');
-        setRegHint('hint-confirm', 'La contraseña es demasiado débil', 'error');
+        setRegHint('hint-confirm', 'La contraseña es demasiado débil — añade mayúsculas, números o símbolos', 'error');
         hasError = true;
     }
 

@@ -257,7 +257,7 @@ function claimReward(id) {
         Swal.fire({
             html: `
                 <div class="ach-claim-popup-body">
-                    <div class="ach-claim-icon-wrap">${ach.icon}</div>
+                    <div class="ach-claim-icon-wrap" style="--ach-icon-color:${ach.iconColor}; --ach-icon-bg:${ach.iconBg}"><i class="fas ${ach.icon}"></i></div>
                     <div class="ach-claim-title">¡Logro desbloqueado!</div>
                     <div class="ach-claim-name">${ach.title}</div>
                     <div class="ach-claim-desc">${ach.description}</div>
