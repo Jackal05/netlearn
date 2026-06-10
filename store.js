@@ -116,10 +116,10 @@ function buyNodes(amount, price) {
                 </div>
 
                 <div class="checkout-footer">
-                    <button class="btn-checkout-pay" onclick="processNodesPayment(${amount})" style="background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);">
+                    <button class="btn-checkout-pay" style="background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);">
                         <i class="fas fa-shield-check"></i> Pagar de forma segura
                     </button>
-                    <button class="btn-checkout-cancel" onclick="Swal.close()">Cancelar</button>
+                    <button class="btn-checkout-cancel">Cancelar</button>
                 </div>
             </div>
         `,
@@ -128,7 +128,12 @@ function buyNodes(amount, price) {
         customClass: { popup: 'checkout-popup' },
         width: '550px',
         padding: '0',
-        background: 'transparent'
+        background: 'transparent',
+        // Bind vía JS: el CSP sin 'unsafe-inline' bloquea los onclick inline
+        didOpen: (popup) => {
+            popup.querySelector('.btn-checkout-pay')?.addEventListener('click', () => processNodesPayment(amount));
+            popup.querySelector('.btn-checkout-cancel')?.addEventListener('click', () => Swal.close());
+        }
     });
 }
 
@@ -203,14 +208,14 @@ function showUpgradeModal() {
 
             <!-- ── Columna derecha: precios ── -->
             <div class="pm-right">
-                <button class="pm-close" onclick="Swal.close()" aria-label="Cerrar"><i class="fas fa-times"></i></button>
+                <button class="pm-close" aria-label="Cerrar"><i class="fas fa-times"></i></button>
 
                 <p class="pm-right-label">Elige tu plan</p>
                 <p class="pm-right-sub">Cancela cuando quieras</p>
 
                 <div class="pm-plans">
                     <label class="pm-plan pm-plan--featured" id="pm-plan-annual">
-                        <input type="radio" name="billing" value="annual" checked onchange="pmSelectPlan('annual')">
+                        <input type="radio" name="billing" value="annual" checked>
                         <div class="pm-plan-badge">AHORRA 33%</div>
                         <div class="pm-plan-top">
                             <span class="pm-plan-name">Anual</span>
@@ -221,7 +226,7 @@ function showUpgradeModal() {
                     </label>
 
                     <label class="pm-plan" id="pm-plan-monthly">
-                        <input type="radio" name="billing" value="monthly" onchange="pmSelectPlan('monthly')">
+                        <input type="radio" name="billing" value="monthly">
                         <div class="pm-plan-top">
                             <span class="pm-plan-name">Mensual</span>
                             <div class="pm-plan-price"><span>$4.99</span><small>/mes</small></div>
@@ -231,7 +236,7 @@ function showUpgradeModal() {
                     </label>
                 </div>
 
-                <button class="pm-cta" onclick="activateProFromModal()">
+                <button class="pm-cta">
                     <i class="fas fa-crown"></i>
                     Continuar con Pro
                     <i class="fas fa-arrow-right"></i>
@@ -245,7 +250,15 @@ function showUpgradeModal() {
         customClass: { popup: 'pm-popup' },
         width: '860px',
         padding: '0',
-        background: 'transparent'
+        background: 'transparent',
+        // Bind vía JS: el CSP sin 'unsafe-inline' bloquea los onclick/onchange inline
+        didOpen: (popup) => {
+            popup.querySelector('.pm-close')?.addEventListener('click', () => Swal.close());
+            popup.querySelector('.pm-cta')?.addEventListener('click', () => activateProFromModal());
+            popup.querySelectorAll('input[name="billing"]').forEach(radio => {
+                radio.addEventListener('change', (e) => pmSelectPlan(e.target.value));
+            });
+        }
     });
 }
 
@@ -270,7 +283,7 @@ function activateProWithPlan(selectedPlan) {
     Swal.fire({
         html: `
             <div class="checkout-modal">
-                <button class="modal-close-btn" onclick="Swal.close()" aria-label="Cerrar">&times;</button>
+                <button class="modal-close-btn" aria-label="Cerrar">&times;</button>
                 <div class="checkout-header">
                     <div class="checkout-icon"><i class="fas fa-lock"></i></div>
                     <h2>Pago Seguro</h2>
@@ -315,10 +328,10 @@ function activateProWithPlan(selectedPlan) {
                 </div>
 
                 <div class="checkout-footer">
-                    <button class="btn-checkout-pay" onclick="processPayment()">
+                    <button class="btn-checkout-pay">
                         <i class="fas fa-shield-check"></i> Pagar de forma segura
                     </button>
-                    <button class="btn-checkout-cancel" onclick="Swal.close()">Cancelar</button>
+                    <button class="btn-checkout-cancel">Cancelar</button>
                 </div>
             </div>
         `,
@@ -328,10 +341,10 @@ function activateProWithPlan(selectedPlan) {
         width: '550px',
         padding: '0',
         background: 'transparent',
-        didOpen: () => {
-            const radios = document.querySelectorAll('input[name="payment"]');
-            const promoContainer = document.getElementById('promo-container');
-            const payBtn = document.querySelector('.btn-checkout-pay');
+        didOpen: (popup) => {
+            const radios = popup.querySelectorAll('input[name="payment"]');
+            const promoContainer = popup.querySelector('#promo-container');
+            const payBtn = popup.querySelector('.btn-checkout-pay');
 
             radios.forEach(radio => {
                 radio.addEventListener('change', (e) => {
@@ -344,6 +357,11 @@ function activateProWithPlan(selectedPlan) {
                     }
                 });
             });
+
+            // Bind vía JS: el CSP sin 'unsafe-inline' bloquea los onclick inline
+            payBtn?.addEventListener('click', () => processPayment());
+            popup.querySelector('.btn-checkout-cancel')?.addEventListener('click', () => Swal.close());
+            popup.querySelector('.modal-close-btn')?.addEventListener('click', () => Swal.close());
         }
     });
 }

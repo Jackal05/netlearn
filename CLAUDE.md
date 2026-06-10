@@ -12,6 +12,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Install Cloud Functions dependencies
 npm install --prefix functions
 
+# Run the test suite (no dependencies — uses Node's vm to sandbox frontend modules)
+node tests/run-tests.js
+
 # Local development server (hosting only)
 firebase serve
 
@@ -81,20 +84,34 @@ Sensitive functions use **sliding-window rate limiting** via Firestore transacti
 - **PayPal billing plans** (`payments.js`): plans are auto-created on first use and cached in Firestore `config/paypal`. Environment is `Production` (not sandbox).
 - **`checkExpiredSubscriptions`**: scheduled `every 24 hours` UTC — downgrades expired Pro users to Free and sends expiry/warning emails. Clears `paypalSubscriptionId` on downgrade (was a bug: `cancelSubscription` cleared it but this cron did not).
 
-**Rate limit keys pattern**: `login:{username}` (5/900s), `checkUsername:{username}` (20/60s), `checkEmail:{email}` (10/60s), `claimUsername:{uid}` (10/3600s), `redeemPromo:{uid}` (5/3600s), `pwdReset:{email}` (3/900s), `verifyEmail:{uid}` (3/600s), `leaderboard:{uid}` (15/60s).
+**Rate limit keys pattern**: `login:{username}` (5/900s), `checkUsername:{username}` (20/60s), `checkEmail:{email}` (10/60s), `claimUsername:{uid}` (10/3600s), `redeemPromo:{uid}` (5/3600s), `pwdReset:{email}` (3/900s), `verifyEmail:{uid}` (3/600s), `leaderboard:{uid}` (15/60s), `syncStreak:{uid}` (30/600s), `planUpgrade:{uid}` (10/3600s). Unauthenticated endpoints also have per-IP keys (`loginIp:`, `checkEmailIp:`, `checkUsernameIp:`, `pwdResetIp:`) via `getClientIp(request)` to block enumeration/spraying across many values. `_rateLimits` docs carry an `expiresAt` **Timestamp** field — enable a Firestore TTL policy on that field (Console → TTL) so old entries self-delete.
+
+**Anti-replay is transactional**: `validatePlanUpgrade` uses `tx.create()` on `_usedPayments` inside a transaction (a duplicate create aborts atomically — no get-then-write race). Stripe and PayPal webhooks mark `_usedPayments` for both nodes AND subscription events. PayPal renewals compute `newExpiry = max(currentExpiry, now + cycle)` so duplicate/late webhooks are idempotent and the first billing cycle isn't double-credited.
+
+**claimUsername setup-claim**: the claim made right after registration (current name matches the email-derived auto name and `nameChanges === 0`) does NOT increment `nameChanges` — the user keeps their 1 free deliberate change.
+
+**getLeaderboard requires auth** and never returns other users' uids.
 
 ### Game Engine (game.js)
 
 - `currentActiveLesson` is always a deep-copy (`JSON.parse(JSON.stringify(lesson))`) — never mutate `lessons[]` directly.
 - Wrong answers are re-enqueued at the end of the exercises array with `isRetry: true` for review at lesson end.
-- `sanitizeTheoryHTML()` allowlist: `b`, `strong`, `em`, `i`, `code`, `pre`, `br`, `ul`, `ol`, `li`, `p`, `h4`, `span`. Any other tag is HTML-escaped.
+- `sanitizeTheoryHTML()` uses **DOMPurify** (ALLOWED_TAGS: `b`, `strong`, `em`, `i`, `code`, `pre`, `br`, `ul`, `ol`, `li`, `p`, `h4`, `span`; ALLOWED_ATTR: none). If DOMPurify failed to load, a hardened regex fallback keeps allowed tag names but strips ALL attributes and escapes everything else.
 - Lives are only deducted for non-Pro users. Pro users have `∞` lives.
 - bfcache (Safari back button from payment redirect): `pageshow` with `event.persisted` forces `location.reload()` to prevent stale state.
 - Post-payment polling: `store.js:checkPaymentStatus()` polls `DB._loadFromFirestore()` every 2s for up to 20s waiting for the webhook to activate Pro.
 
 ### Firestore Security
 
-`firestore.rules` enforces that `plan`, `email`, and `joinedDate` fields are **immutable from the client** — only Admin SDK (Cloud Functions) can write them. `usernames`, `_usedPayments`, and `_rateLimits` collections block all client access (`allow read, write: if false`). `validStatsFields` caps `points`/`nodes` at 10,000,000 and `lives` at 5.
+`firestore.rules` enforces that `plan`, `email`, `joinedDate`, **and all monetization fields** (`proSince`, `proExpiresAt`, `productId`, `paymentProvider`, `paypalSubscriptionId`, `lastExpiryWarningAt`, `cancelledAt`) are **immutable from the client** — only Admin SDK (Cloud Functions) can write them. Monetization fields are compared with `Map.get(field, null)` to tolerate legacy docs where they don't exist. `usernames`, `_usedPayments`, and `_rateLimits` collections block all client access (`allow read, write: if false`). `validStatsFields` caps `points`/`nodes` at 10,000,000 and `lives` at 5; `validInventoryFields` caps `streakFreezes` at 500 and bounds `xpMultiplierActiveUntil` to ≤48h in the future.
+
+### Content Security Policy — no `unsafe-inline` for scripts
+
+`script-src` has **no `'unsafe-inline'`** (neither the `index.html` meta tag nor the `firebase.json` header). Consequences for any new code:
+
+- **Never** emit `onclick=`/`onchange=`/etc. attributes in HTML — static markup binds via `csp-bindings.js` (by element ID); dynamic markup (Swal modals, rendered exercises) binds inside `didOpen:` or right after setting `innerHTML` via `addEventListener` / `el.onclick = fn` (programmatic assignment is CSP-safe).
+- **Never** add inline `<script>` blocks — `reset-password.html` logic lives in `reset-password.js` for this reason.
+- CDN scripts are version-pinned with SRI hashes (SweetAlert2, DOMPurify, Font Awesome).
 
 ### Environment Variables (`functions/.env`)
 
@@ -111,5 +128,6 @@ Required: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHO
 
 ## Pending Items (from Roadmap)
 
-- `sanitizeTheoryHTML()` exists and is used in `game.js`, but DOMPurify (loaded in `index.html`) is not yet applied to theory content
 - Service Worker (PWA offline) not yet implemented
+- Enable Firestore TTL policy on `_rateLimits.expiresAt` (one-time Console action)
+- Known architectural debt: `stats.points`/`stats.nodes` are client-authoritative (rules only cap them at 10M) — moving them server-side requires routing lesson completion through a Cloud Function

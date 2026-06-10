@@ -98,7 +98,12 @@ function updateProfileStats() {
         if (DB.isPro()) {
             planBadge.innerHTML = `<span class="plan-badge plan-badge-pro"><i class="fas fa-crown"></i> NetLearn Pro</span>`;
         } else {
-            planBadge.innerHTML = `<span class="plan-badge plan-badge-free">Plan Gratuito <a href="#" onclick="showUpgradeModal();return false;" class="plan-upgrade-link"><i class="fas fa-arrow-right" style="font-size: 10px;"></i> Mejorar</a></span>`;
+            planBadge.innerHTML = `<span class="plan-badge plan-badge-free">Plan Gratuito <a href="#" class="plan-upgrade-link"><i class="fas fa-arrow-right" style="font-size: 10px;"></i> Mejorar</a></span>`;
+            // Bind vía JS: el CSP sin 'unsafe-inline' bloquea los onclick inline
+            planBadge.querySelector('.plan-upgrade-link')?.addEventListener('click', (e) => {
+                e.preventDefault();
+                showUpgradeModal();
+            });
         }
     }
 }

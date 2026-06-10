@@ -229,7 +229,7 @@ function renderExercise() {
                 <h3 class="question-text">${escapeHTML(exercise.question)}</h3>
                 <div class="options-grid">
                     ${exercise.options.map((opt, i) => `
-                        <button class="option-btn" onclick="selectOption(${i})" data-index="${i}">${escapeHTML(opt)}</button>
+                        <button class="option-btn" data-index="${i}">${escapeHTML(opt)}</button>
                     `).join('')}
                 </div>
             </div>
@@ -256,11 +256,18 @@ function renderExercise() {
         ${contentHTML}
         <div class="feedback" id="feedback-message" style="display:none;"></div>
         <div class="lesson-footer">
-            <button class="action-btn primary" id="check-button" onclick="${exercise.type === 'theory' ? 'nextExercise()' : 'checkAnswer()'}" ${exercise.type === 'theory' ? '' : 'disabled'}>
+            <button class="action-btn primary" id="check-button" ${exercise.type === 'theory' ? '' : 'disabled'}>
                 ${exercise.type === 'theory' ? 'Continuar' : 'Comprobar'}
             </button>
         </div>
     `;
+
+    // Bind de eventos vía JS (CSP sin 'unsafe-inline' bloquea los onclick del HTML)
+    contentDiv.querySelectorAll('.option-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectOption(parseInt(btn.dataset.index, 10)));
+    });
+    const checkBtn = document.getElementById('check-button');
+    if (checkBtn) checkBtn.onclick = (exercise.type === 'theory') ? nextExercise : checkAnswer;
 
     // Focus y listeners del input
     const input = document.getElementById('answer-input');

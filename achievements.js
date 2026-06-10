@@ -167,7 +167,7 @@ function showAchievementsModal() {
             actionHtml  = `<span class="ach-status ach-status--claimed"><i class="fas fa-check-circle"></i> Obtenido</span>`;
         } else if (isCompleted) {
             cardClass  += ' ach-card--claimable';
-            actionHtml  = `<button class="ach-btn-claim" onclick="claimReward('${ach.id}')"><i class="fas fa-gem"></i> Reclamar +${ach.reward}</button>`;
+            actionHtml  = `<button class="ach-btn-claim" data-ach-id="${ach.id}"><i class="fas fa-gem"></i> Reclamar +${ach.reward}</button>`;
         } else {
             cardClass  += ' ach-card--locked';
             actionHtml  = `<span class="ach-status ach-status--locked"><i class="fas fa-lock"></i> Pendiente</span>`;
@@ -203,7 +203,7 @@ function showAchievementsModal() {
 
     const html = `
         <div class="achievements-modal-container">
-            <button class="ach-close-btn" onclick="Swal.close()" aria-label="Cerrar">
+            <button class="ach-close-btn" aria-label="Cerrar">
                 <i class="fas fa-times"></i>
             </button>
 
@@ -245,7 +245,14 @@ function showAchievementsModal() {
         width: '640px',
         background: 'var(--card-bg)',
         color: 'var(--text-color)',
-        customClass: { popup: 'swal-themed achievements-popup' }
+        customClass: { popup: 'swal-themed achievements-popup' },
+        // Bind vía JS: el CSP sin 'unsafe-inline' bloquea los onclick inline
+        didOpen: (popup) => {
+            popup.querySelector('.ach-close-btn')?.addEventListener('click', () => Swal.close());
+            popup.querySelectorAll('.ach-btn-claim').forEach(btn => {
+                btn.addEventListener('click', () => claimReward(btn.dataset.achId));
+            });
+        }
     });
 }
 

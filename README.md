@@ -128,12 +128,13 @@ Firebase
 
 ## 🛡️ Seguridad
 
-- **Firestore Rules** — `user.plan`, `user.email`, `user.joinedDate` son inmutables desde el cliente; solo Admin SDK puede escribirlos
-- **Rate limiting** — Ventana deslizante con transacciones Firestore en: login, checkUsername, checkEmail, claimUsername, redeemPromoCode
-- **Anti-replay** — Colección `_usedPayments` para evitar reusar PaymentIntents
-- **XSS prevention** — `escapeHTML()` en todos los inputs que se inyectan en HTML; DOMPurify cargado para contenido dinámico
-- **CSP** — Content-Security-Policy estricto en Firebase Hosting headers
+- **Firestore Rules** — `plan`, `email`, `joinedDate` y todos los campos de monetización (`proSince`, `proExpiresAt`, `productId`, `paymentProvider`, `paypalSubscriptionId`…) son inmutables desde el cliente; solo Admin SDK puede escribirlos
+- **Rate limiting** — Ventana deslizante con transacciones Firestore en todos los endpoints sensibles, con segunda dimensión **por IP** en los endpoints sin autenticación (anti-enumeración de emails/usuarios y anti password-spraying)
+- **Anti-replay transaccional** — Colección `_usedPayments` con `tx.create()` atómico; webhooks de Stripe y PayPal idempotentes (incluidas renovaciones de suscripción)
+- **XSS prevention** — `escapeHTML()` en todos los inputs; **DOMPurify** con allowlist estricta para el contenido de teoría
+- **CSP** — `script-src` **sin `unsafe-inline`**: cero handlers inline; SRI con versiones fijadas en todos los CDNs
 - **Login seguro por username** — Email nunca sale del servidor; flujo: username → UID → email (server) → Custom Token → cliente
+- **Validación de montos** — Un pago de menor valor no puede canjearse como plan Pro (verificación de monto y moneda contra Stripe)
 
 ---
 
@@ -258,9 +259,15 @@ firebase deploy
 - [x] Sistema de logros con recompensas reclamables y modal premium
 - [x] Diseño 100% responsive con `clamp()` y breakpoints 360–1440px
 - [x] Auditoría profunda de seguridad, rendimiento y refactorización (Resolución de XSS, APIs deprecadas, fugas de memoria)
+- [x] DOMPurify aplicado al contenido de teoría (allowlist de etiquetas, sin atributos)
+- [x] CSP sin `unsafe-inline` en scripts (handlers migrados a `csp-bindings.js` y bindings programáticos)
+- [x] SRI (Subresource Integrity) en todos los scripts de CDN con versiones fijadas
+- [x] Anti-replay transaccional en pagos (Stripe + PayPal, webhooks idempotentes)
+- [x] Campos de monetización inmutables desde el cliente en Firestore Rules
+- [x] Rate limiting por IP en endpoints sin autenticación (anti-enumeración)
+- [x] Suite de pruebas (`node tests/run-tests.js`): 33 tests de lógica, sanitización XSS e integridad de contenido
 
 ### Próximo
-- [ ] DOMPurify aplicado al contenido de teoría (HTML dinámico de lecciones)
 - [ ] Nuevos tipos de ejercicios (drag & drop, matching)
 - [ ] Service Worker (PWA offline)
 - [ ] Gráficos de progreso (Chart.js)

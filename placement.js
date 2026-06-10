@@ -224,11 +224,16 @@ function showPlacementQuestion() {
         let html = `<p class="question-text" style="font-size: 18px; margin-bottom: 20px;">${escapeHTML(q.question)}</p>`;
         html += `<div class="options-grid">`;
         q.options.forEach((opt, idx) => {
-            html += `<button type="button" class="option-btn" onclick="answerPlacement(${idx})">${escapeHTML(opt)}</button>`;
+            html += `<button type="button" class="option-btn" data-index="${idx}">${escapeHTML(opt)}</button>`;
         });
         html += `</div>`;
 
         container.innerHTML = html;
+
+        // Bind vía JS: el CSP sin 'unsafe-inline' bloquea los onclick inline
+        container.querySelectorAll('.option-btn').forEach(btn => {
+            btn.addEventListener('click', () => answerPlacement(parseInt(btn.dataset.index, 10)));
+        });
 
         document.getElementById('placement-intro').style.display = 'none';
         document.getElementById('placement-questions').style.display = 'block';
