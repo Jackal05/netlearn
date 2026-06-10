@@ -903,6 +903,12 @@ const payments = require('./payments');
 exports.createCheckoutSession = payments.createCheckoutSession;
 exports.stripeWebhook = payments.stripeWebhook;
 exports.paypalWebhook = payments.paypalWebhook;
+
+// Economía server-authoritative (mitigación H-1)
+const economy = require('./economy');
+exports.completeLessonReward = economy.completeLessonReward;
+exports.claimAchievementReward = economy.claimAchievementReward;
+exports.purchaseStoreItem = economy.purchaseStoreItem;
 // loginWithUsername ya está definido y exportado arriba en este mismo archivo.
 
 // ═════════════════════════════════════════════════════════════════════════════

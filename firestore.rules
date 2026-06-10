@@ -44,7 +44,15 @@ service cloud.firestore {
                   // nameChanges solo puede crecer. Un cliente que lo reseteara a 0
                   // obtendría cambios de nombre gratis ilimitados (claimUsername lee
                   // este contador para cobrar 1000 nodos a partir del 2º cambio).
-                  && request.resource.data.user.get('nameChanges', 0) >= resource.data.user.get('nameChanges', 0);
+                  && request.resource.data.user.get('nameChanges', 0) >= resource.data.user.get('nameChanges', 0)
+                  // ── Economía server-authoritative (H-1) ──────────────────────
+                  // points, nodes, streak, lastLoginDate, inventory,
+                  // completedLessons y claimedAchievements SOLO los escriben las
+                  // Cloud Functions (completeLessonReward, claimAchievementReward,
+                  // purchaseStoreItem, syncStreak). El cliente no puede tocarlos:
+                  // antes podía darse 10M de nodos (que se venden por dinero real),
+                  // dominar el leaderboard o reclamar logros sin cumplir condición.
+                  && economyUnchanged(request.resource.data, resource.data);
 
 
       // Borrado: no permitido desde el cliente (solo Cloud Functions/Admin)
@@ -153,6 +161,21 @@ service cloud.firestore {
           && newUser.get('paypalSubscriptionId', null) == oldUser.get('paypalSubscriptionId', null)
           && newUser.get('lastExpiryWarningAt', null)  == oldUser.get('lastExpiryWarningAt', null)
           && newUser.get('cancelledAt', null)          == oldUser.get('cancelledAt', null);
+    }
+
+    // Campos de economía controlados solo por el servidor. Se comparan con el
+    // valor previo: el cliente puede reenviarlos iguales (no los modifica) pero
+    // nunca cambiarlos. Se usa .get() para tolerar documentos legacy.
+    function economyUnchanged(newData, oldData) {
+      let s = newData.stats; let os = oldData.stats;
+      let p = newData.progress; let op = oldData.progress;
+      return s.points == os.points
+          && s.nodes  == os.nodes
+          && s.get('streak', 0)        == os.get('streak', 0)
+          && s.get('lastLoginDate', null) == os.get('lastLoginDate', null)
+          && newData.get('inventory', {}) == oldData.get('inventory', {})
+          && p.get('completedLessons', [])    == op.get('completedLessons', [])
+          && p.get('claimedAchievements', []) == op.get('claimedAchievements', []);
     }
 
   }

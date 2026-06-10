@@ -362,16 +362,14 @@ class FirebaseDB {
         const FieldValue = firebase.firestore.FieldValue;
         const p = this.data.progress;
 
-        // arrayUnion con spread vacío es válido pero evitamos la llamada innecesaria
+        // Solo los arrays de progreso NO monetarios (placement / módulos).
+        // completedLessons y claimedAchievements son server-only (economía H-1):
+        // los escriben las Cloud Functions completeLessonReward / claimAchievementReward.
         const progressFields = {};
-        if (p.completedLessons.length)
-            progressFields['progress.completedLessons'] = FieldValue.arrayUnion(...p.completedLessons);
         if ((p.placementUnlockedLessons || []).length)
             progressFields['progress.placementUnlockedLessons'] = FieldValue.arrayUnion(...p.placementUnlockedLessons);
         if ((p.unlockedModules || []).length)
             progressFields['progress.unlockedModules'] = FieldValue.arrayUnion(...p.unlockedModules);
-        if ((p.claimedAchievements || []).length)
-            progressFields['progress.claimedAchievements'] = FieldValue.arrayUnion(...p.claimedAchievements);
 
         return {
             'user.name':                 this.data.user.name,
@@ -380,11 +378,83 @@ class FirebaseDB {
             'user.hasTakenPlacementTest': this.data.user.hasTakenPlacementTest,
             'user.nameChanges':          this.data.user.nameChanges ?? 0,
             'user.emailNotifications':   this.data.user.emailNotifications ?? true,
-            stats:                       this.data.stats,
+            // De stats el cliente SOLO controla las vidas (regeneración en tiempo
+            // real). points, nodes, streak y lastLoginDate son server-only (economía
+            // y racha) — escribirlos desde el cliente lo rechazan las Firestore Rules.
+            'stats.lives':               this.data.stats.lives,
+            'stats.nextLifeRegen':       this.data.stats.nextLifeRegen,
             ...progressFields,
-            inventory:                   this.data.inventory,
             meta:                        this.data.meta
+            // inventory NO se envía: lo controla purchaseStoreItem / syncStreak (server).
         };
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    //  ECONOMÍA SERVER-AUTHORITATIVE (H-1)
+    //  points, nodes, inventory, completedLessons y claimedAchievements solo se
+    //  modifican vía estas Cloud Functions. La memoria local se reconcilia con la
+    //  respuesta autoritativa del servidor.
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    /** Acredita la recompensa de una lección completada (puntos acotados + nodos). */
+    async completeLessonOnServer(lessonId, pointsClaimed) {
+        try {
+            const fn = functions.httpsCallable('completeLessonReward');
+            const res = await fn({ lessonId, pointsClaimed });
+            const d = res.data;
+            if (d?.success && !d.alreadyCompleted) {
+                this.data.stats.points = d.points;
+                this.data.stats.nodes = d.nodes;
+                if (!this.data.progress.completedLessons.includes(lessonId)) {
+                    this.data.progress.completedLessons.push(lessonId);
+                }
+            }
+            return d || { success: false };
+        } catch (e) {
+            console.error('completeLessonReward falló:', e);
+            // Degradación: marcar en memoria para la UI de la sesión (no persiste
+            // sin conexión; se reconciliará si el usuario reintenta con red).
+            if (!this.data.progress.completedLessons.includes(lessonId)) {
+                this.data.progress.completedLessons.push(lessonId);
+            }
+            return { success: false, error: e?.message };
+        }
+    }
+
+    /** Reclama un logro: el servidor verifica la condición antes de acreditar nodos. */
+    async claimAchievementOnServer(achievementId) {
+        try {
+            const fn = functions.httpsCallable('claimAchievementReward');
+            const res = await fn({ achievementId });
+            const d = res.data;
+            if (d?.success && !d.alreadyClaimed) {
+                this.data.stats.nodes = d.nodes;
+                if (!this.data.progress.claimedAchievements.includes(achievementId)) {
+                    this.data.progress.claimedAchievements.push(achievementId);
+                }
+            }
+            return d || { success: false };
+        } catch (e) {
+            console.error('claimAchievementReward falló:', e);
+            return { success: false, error: e?.message, code: e?.code };
+        }
+    }
+
+    /** Compra un artículo de la tienda: el servidor descuenta nodos y aplica el efecto. */
+    async purchaseStoreItemOnServer(itemType) {
+        try {
+            const fn = functions.httpsCallable('purchaseStoreItem');
+            const res = await fn({ itemType });
+            const d = res.data;
+            if (d?.success) {
+                // Recargar para reflejar nodos + efecto (inventory / lives) autoritativos.
+                await this._loadFromFirestore();
+            }
+            return d || { success: false };
+        } catch (e) {
+            console.error('purchaseStoreItem falló:', e);
+            return { success: false, error: e?.message, code: e?.code };
+        }
     }
 
     async _flushToFirestore(retryCount = 0) {
@@ -880,38 +950,11 @@ class FirebaseDB {
                 }));
             }
         } catch (e) {
-            console.warn('syncStreak CF no disponible, usando cálculo local —', e.message);
-            const today = new Date().toISOString().split('T')[0];
-            const lastLogin = this.data.stats.lastLoginDate;
-            if (lastLogin !== today) {
-                const MS_PER_DAY = 86400000;
-                const daysSince = lastLogin
-                    ? Math.round((new Date(today).getTime() - new Date(lastLogin).getTime()) / MS_PER_DAY)
-                    : null;
-                const daysMissed = daysSince ? daysSince - 1 : 0;
-                const freezes = this.data.inventory?.streakFreezes || 0;
-
-                let localFreezesUsed = 0;
-                if (!lastLogin) {
-                    this.data.stats.streak = 1;
-                } else if (daysSince === 1) {
-                    this.data.stats.streak = this.data.stats.streak + 1;
-                } else if (freezes >= daysMissed) {
-                    localFreezesUsed = daysMissed;
-                    this.data.inventory.streakFreezes -= daysMissed;
-                    this.data.stats.streak = this.data.stats.streak + 1;
-                } else {
-                    this.data.stats.streak = 1;
-                }
-                this.data.stats.lastLoginDate = today;
-                this._scheduleSave();
-
-                if (localFreezesUsed > 0) {
-                    window.dispatchEvent(new CustomEvent('netlearn:freezeused', {
-                        detail: { freezesUsed: localFreezesUsed, streak: this.data.stats.streak }
-                    }));
-                }
-            }
+            // La racha es server-authoritative (stats.streak / lastLoginDate /
+            // inventory los bloquean las Firestore Rules). Si syncStreak no está
+            // disponible, NO escribimos localmente — se reintentará en el próximo
+            // login. Antes el fallback escribía esos campos y ahora sería rechazado.
+            console.warn('syncStreak CF no disponible; la racha se sincronizará en el próximo intento —', e.message);
         }
     }
 
