@@ -19,8 +19,24 @@
       "firestore.indexes.json",
       "*.md",
       ".git",
+      "**/.git/**",
+      ".gitignore",
       "node_modules",
-      "*.backup"
+      "**/node_modules/**",
+      "*.backup",
+      "functions",
+      "functions/**",
+      ".env",
+      "**/.env",
+      "**/.env.*",
+      "tests",
+      "tests/**",
+      "*.log",
+      "**/*.log",
+      ".vscode",
+      ".vscode/**",
+      ".firebase",
+      ".firebase/**"
     ],
     "rewrites": [
       {
