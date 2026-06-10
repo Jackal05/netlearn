@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+
+# Archivos estáticos y assets — no necesitan indexarse
+Disallow: /assets/
+Disallow: /*.js$
+Disallow: /*.css$
+
+# Sitemap
+Sitemap: https://netlearn.net/sitemap.xml
