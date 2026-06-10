@@ -400,14 +400,17 @@ function checkAnswer() {
                         denyButtonText: '⚡ Recargar (100 Nodos)',
                         denyButtonColor: '#00C8FF',
                         allowOutsideClick: false
-                    }).then((result) => {
+                    }).then(async (result) => {
                         if (result.isDenied) {
-                            const spend = DB.spendNodes(RECHARGE_COST);
-                            if (spend.success) {
-                                while (DB.getLives() < 5) DB.regenerateLife();
-                                DB.forceSave(); // Persistir de inmediato para evitar race conditions
+                            // ── Economía server-authoritative (H-1) ──────────────
+                            // La recarga de vidas pasa por la CF purchaseStoreItem
+                            // que descuenta nodos y setea lives = 5 atómicamente.
+                            const purchaseResult = await DB.purchaseStoreItemOnServer('life_recharge');
+                            if (purchaseResult.success) {
                                 updateStatsDisplay();
-                                showCustomAlert('¡Energía recargada!', `⚡ Tienes 5 energías de nuevo.<br><span style="color:#00C8FF;">Te quedan <b>${spend.remaining} Nodos</b>.</span>`, 'success');
+                                showCustomAlert('¡Energía recargada!', `⚡ Tienes 5 energías de nuevo.<br><span style="color:#00C8FF;">Te quedan <b>${purchaseResult.remaining} Nodos</b>.</span>`, 'success');
+                            } else {
+                                showCustomAlert('Error', purchaseResult.error || 'No se pudo recargar la energía.', 'error');
                             }
                         } else {
                             returnToLessons();
@@ -448,7 +451,7 @@ function nextExercise() {
 
 // ─── Lesson Completion ────────────────────────────────────────────────────────
 
-function completeLesson() {
+async function completeLesson() {
     sessionStorage.removeItem('activeLessonState');
 
     const fill = document.getElementById('progress-fill');
@@ -457,14 +460,17 @@ function completeLesson() {
     document.getElementById('exercise-content').style.display = 'none';
     document.getElementById('completion-screen').classList.add('show');
 
-    // Guardar datos
+    // ── Economía server-authoritative (H-1) ──────────────────────────────
+    // La recompensa se acredita en el servidor: completeLessonReward valida
+    // el lessonId, acota los puntos al máximo de la lección, y escribe
+    // puntos + nodos + completedLessons de forma atómica e idempotente.
     const inv = DB.getInventory();
     const boostWasActive = !!(inv.xpMultiplierActiveUntil && Date.now() < inv.xpMultiplierActiveUntil);
-    const pointsResult = DB.addPoints(currentLessonPoints);
-    currentLessonPoints = pointsResult.added; // Actualizar para mostrar el x2 si está activo
     const NODES_PER_LESSON = 50;
-    DB.addNodes(NODES_PER_LESSON);
-    DB.completeLesson(currentActiveLesson.id);
+    const serverResult = await DB.completeLessonOnServer(currentActiveLesson.id, currentLessonPoints);
+    if (serverResult.success && !serverResult.alreadyCompleted) {
+        currentLessonPoints = serverResult.pointsAwarded ?? currentLessonPoints;
+    }
 
     // Marcar que el usuario completó una lección hoy y ocultar el banner in-app
     const uid = typeof auth !== 'undefined' && auth.currentUser ? auth.currentUser.uid : 'guest';
@@ -482,10 +488,9 @@ function completeLesson() {
     localStorage.setItem(`nl_lesson_${uid}_${today}`, '1');
     if (typeof onLessonCompletedNotification === 'function') onLessonCompletedNotification();
 
-    // Forzar el guardado inmediato en DB para evitar pérdida si recargan rápido
+    // Guardar datos no-económicos (hasTakenPlacementTest, vidas, etc.) y
+    // sincronizar la racha. Los campos de economía ya los escribió la CF.
     DB.forceSave().then(() => {
-        // Ejecutar updateStreak después para evitar sobrescribir datos
-        // si la Cloud Function syncStreak actuara al mismo tiempo
         DB.updateStreak();
     });
 

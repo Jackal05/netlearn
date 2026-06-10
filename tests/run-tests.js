@@ -331,7 +331,10 @@ test('_buildUpdatePayload NUNCA incluye campos del servidor (plan, proExpiresAt�
     for (const banned of ['plan', 'proSince', 'proExpiresAt', 'productId', 'paymentProvider', 'paypalSubscriptionId', 'joinedDate']) {
         assert(!keys.includes(banned), `el payload no debe contener ${banned}`);
     }
-    assertEqual(payload['progress.completedLessons'].__op, 'arrayUnion', 'progreso debe usar arrayUnion');
+    // completedLessons y claimedAchievements son server-only desde H-1:
+    // la CF completeLessonReward los escribe vía Admin SDK.
+    assert(!keys.includes('completedLessons'), 'completedLessons es server-only (H-1)');
+    assert(!keys.includes('claimedAchievements'), 'claimedAchievements es server-only (H-1)');
 });
 
 test('isPro: plan pro expirado → false', () => {
@@ -412,6 +415,131 @@ test('achievements: condition y progressFn no lanzan con datos por defecto', () 
             assert(p && typeof p.value === 'number' && typeof p.max === 'number' && p.max > 0,
                 `progressFn de ${a.id} inválida`);
         }
+    }
+});
+
+// ═══ 6. Economía server-authoritative (H-1) ═════════════════════════════════
+// Verifica que los módulos del cliente ruteen correctamente las operaciones
+// económicas a través de las Cloud Functions en lugar de escribir directamente.
+
+console.log('\n— Economía server-authoritative (H-1) —');
+
+test('_buildUpdatePayload NO incluye campos de economía (points, nodes, streak, lastLoginDate)', () => {
+    const DB = freshDB();
+    DB.data.stats.points = 9999;
+    DB.data.stats.nodes = 5000;
+    DB.data.stats.streak = 30;
+    DB.data.stats.lastLoginDate = '2025-01-01';
+    const payload = DB._buildUpdatePayload();
+    const keys = Object.keys(payload);
+    for (const banned of ['stats.points', 'stats.nodes', 'stats.streak', 'stats.lastLoginDate']) {
+        assert(!keys.includes(banned), `payload NO debe contener ${banned}`);
+    }
+});
+
+test('_buildUpdatePayload NO incluye inventory', () => {
+    const DB = freshDB();
+    DB.data.inventory.streakFreezes = 5;
+    DB.data.inventory.xpMultiplierActiveUntil = Date.now() + 999999;
+    const payload = DB._buildUpdatePayload();
+    const keys = Object.keys(payload);
+    assert(!keys.includes('inventory'), 'payload NO debe contener inventory');
+    assert(!keys.some(k => k.startsWith('inventory.')), 'payload NO debe contener inventory.*');
+});
+
+test('_buildUpdatePayload NO incluye progress.completedLessons ni progress.claimedAchievements', () => {
+    const DB = freshDB();
+    DB.data.progress.completedLessons = [1, 2, 3];
+    DB.data.progress.claimedAchievements = ['first_lesson'];
+    const payload = DB._buildUpdatePayload();
+    const keys = Object.keys(payload);
+    assert(!keys.includes('progress.completedLessons'),
+        'payload NO debe incluir completedLessons (server-only vía completeLessonReward)');
+    assert(!keys.includes('progress.claimedAchievements'),
+        'payload NO debe incluir claimedAchievements (server-only vía claimAchievementReward)');
+});
+
+test('_buildUpdatePayload SÍ incluye progress.placementUnlockedLessons y unlockedModules', () => {
+    const DB = freshDB();
+    DB.data.progress.placementUnlockedLessons = [5, 6];
+    DB.data.progress.unlockedModules = [0, 1];
+    const payload = DB._buildUpdatePayload();
+    const keys = Object.keys(payload);
+    assert(keys.includes('progress.placementUnlockedLessons'),
+        'payload DEBE incluir placementUnlockedLessons (no monetario)');
+    assert(keys.includes('progress.unlockedModules'),
+        'payload DEBE incluir unlockedModules (no monetario)');
+});
+
+test('_buildUpdatePayload SÍ incluye stats.lives y stats.nextLifeRegen (cliente-authoritative)', () => {
+    const DB = freshDB();
+    DB.data.stats.lives = 3;
+    DB.data.stats.nextLifeRegen = Date.now() + 60000;
+    const payload = DB._buildUpdatePayload();
+    assertEqual(payload['stats.lives'], 3, 'vidas deben estar en payload');
+    assertEqual(payload['stats.nextLifeRegen'], DB.data.stats.nextLifeRegen, 'nextLifeRegen debe estar');
+});
+
+test('completeLessonOnServer existe como método de FirebaseDB', () => {
+    const DB = freshDB();
+    assert(typeof DB.completeLessonOnServer === 'function',
+        'completeLessonOnServer debe existir como método');
+});
+
+test('claimAchievementOnServer existe como método de FirebaseDB', () => {
+    const DB = freshDB();
+    assert(typeof DB.claimAchievementOnServer === 'function',
+        'claimAchievementOnServer debe existir como método');
+});
+
+test('purchaseStoreItemOnServer existe como método de FirebaseDB', () => {
+    const DB = freshDB();
+    assert(typeof DB.purchaseStoreItemOnServer === 'function',
+        'purchaseStoreItemOnServer debe existir como método');
+});
+
+// ── Verificar que game.js completeLesson es async (usa completeLessonOnServer) ──
+test('game.js: completeLesson es async', () => {
+    const completeLessonFn = ref('completeLesson');
+    assert(typeof completeLessonFn === 'function', 'completeLesson debe existir');
+    assert(completeLessonFn.constructor.name === 'AsyncFunction',
+        'completeLesson debe ser async (ruteando a completeLessonOnServer)');
+});
+
+// ── Verificar que achievements.js claimReward es async ──
+test('achievements.js: claimReward es async', () => {
+    const claimRewardFn = ref('claimReward');
+    assert(typeof claimRewardFn === 'function', 'claimReward debe existir');
+    assert(claimRewardFn.constructor.name === 'AsyncFunction',
+        'claimReward debe ser async (ruteando a claimAchievementOnServer)');
+});
+
+// ── Verificar que economy.js exporta las 3 CFs (sin require, para evitar
+//    admin.initializeApp() que necesita credenciales de Firebase) ──
+test('functions/economy.js declara exports.completeLessonReward', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'functions', 'economy.js'), 'utf8');
+    assert(src.includes('exports.completeLessonReward'),
+        'economy.js debe exportar completeLessonReward');
+});
+
+test('functions/economy.js declara exports.claimAchievementReward', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'functions', 'economy.js'), 'utf8');
+    assert(src.includes('exports.claimAchievementReward'),
+        'economy.js debe exportar claimAchievementReward');
+});
+
+test('functions/economy.js declara exports.purchaseStoreItem', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'functions', 'economy.js'), 'utf8');
+    assert(src.includes('exports.purchaseStoreItem'),
+        'economy.js debe exportar purchaseStoreItem');
+});
+
+// ── Verificar que index.js re-exporta las CFs de economy.js ──
+test('functions/index.js re-exporta las 3 CFs de economy.js', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'functions', 'index.js'), 'utf8');
+    for (const fn of ['completeLessonReward', 'claimAchievementReward', 'purchaseStoreItem']) {
+        assert(src.includes(`exports.${fn}`),
+            `index.js debe re-exportar ${fn}`);
     }
 });
 

@@ -54,28 +54,33 @@ function buyStoreItem(itemType, cost) {
         customClass: { popup: 'swal-themed' }
     }).then(async (result) => {
         if (result.isConfirmed) {
-            const spend = DB.spendNodes(cost);
-            if (spend.success) {
+            // ── Economía server-authoritative (H-1) ──────────────────────
+            // La CF purchaseStoreItem valida saldo, descuenta nodos y
+            // aplica el efecto (freeze/multiplier) de forma atómica.
+            // purchaseStoreItemOnServer() recarga desde Firestore al éxito.
+            const purchaseResult = await DB.purchaseStoreItemOnServer(itemType);
+            if (purchaseResult.success) {
+                let msg = '';
                 if (itemType === 'streak_freeze') {
-                    DB.addStreakFreeze(1);
-                    showCustomAlert('¡Compra Exitosa!', `Has adquirido un <b>Congelador de Racha</b>.<br><span style="color:#00C8FF;">Nodos restantes: <b>${spend.remaining}</b></span>`, 'success');
+                    msg = `Has adquirido un <b>Congelador de Racha</b>.<br><span style="color:#00C8FF;">Nodos restantes: <b>${purchaseResult.remaining}</b></span>`;
                 } else if (itemType === 'xp_multiplier') {
-                    DB.activateXPMultiplier();
-                    showCustomAlert('¡Multiplicador Activo!', `¡Has activado el <b>Multiplicador XP (24h)</b>!<br><span style="color:#00C8FF;">Nodos restantes: <b>${spend.remaining}</b></span>`, 'success');
+                    msg = `¡Has activado el <b>Multiplicador XP (24h)</b>!<br><span style="color:#00C8FF;">Nodos restantes: <b>${purchaseResult.remaining}</b></span>`;
+                } else {
+                    msg = `Compra exitosa.<br><span style="color:#00C8FF;">Nodos restantes: <b>${purchaseResult.remaining}</b></span>`;
                 }
-
-                // Forzar guardado inmediato para evitar que un reload/sync
-                // posterior (ej. completeLesson → forceSave → updateStreak)
-                // sobrescriba el descuento de nodos con datos previos.
-                await DB.forceSave();
+                showCustomAlert('¡Compra Exitosa!', msg, 'success');
 
                 // Actualizar interfaz para reflejar los nuevos cambios
                 updateStatsDisplay();
                 updateStoreBalance();
                 if (typeof updateProfileStats === 'function') updateProfileStats();
-
             } else {
-                showCustomAlert('Nodos insuficientes', `No tienes suficientes Nodos. Te faltan <b>${cost - spend.remaining} Nodos</b>.`, 'error');
+                const errorMsg = purchaseResult.error || 'No se pudo completar la compra.';
+                if (errorMsg.includes('insuficientes') || errorMsg.includes('Necesitas')) {
+                    showCustomAlert('Nodos insuficientes', errorMsg, 'error');
+                } else {
+                    showCustomAlert('Error', errorMsg, 'error');
+                }
             }
         }
     });

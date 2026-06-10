@@ -28,6 +28,14 @@ const db = admin.firestore();
 // Centralizadas en security.js para que payments.js use la misma implementación.
 const { ALLOWED_ORIGINS, assertRateLimit, getClientIp } = require('./security');
 
+// ── Economía server-authoritative (H-1) ──────────────────────────────────────
+// Las 3 CFs viven en economy.js; las re-exportamos aquí porque Firebase solo
+// descubre funciones exportadas desde el `main` de package.json (index.js).
+const economy = require('./economy');
+exports.completeLessonReward   = economy.completeLessonReward;
+exports.claimAchievementReward = economy.claimAchievementReward;
+exports.purchaseStoreItem      = economy.purchaseStoreItem;
+
 // ═════════════════════════════════════════════════════════════════════════════
 //  LOGGER — Better Stack (Logtail)
 //  Si el token no está configurado, cae silenciosamente a console.

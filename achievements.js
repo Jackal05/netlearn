@@ -256,11 +256,23 @@ function showAchievementsModal() {
     });
 }
 
-function claimReward(id) {
+async function claimReward(id) {
     const ach = ACHIEVEMENTS.find(a => a.id === id);
     if (!ach) return;
 
-    if (DB.claimAchievement(id, ach.reward)) {
+    // Desactivar el botón y mostrar un spinner mientras la CF procesa
+    const btn = document.querySelector(`.ach-btn-claim[data-ach-id="${id}"]`);
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Reclamando...';
+    }
+
+    // ── Economía server-authoritative (H-1) ──────────────────────────────
+    // La CF verifica la condición del logro contra los datos REALES del
+    // servidor y acredita los nodos de forma atómica e idempotente.
+    const result = await DB.claimAchievementOnServer(id);
+
+    if (result.success && !result.alreadyClaimed) {
         Swal.fire({
             html: `
                 <div class="ach-claim-popup-body">
@@ -287,8 +299,12 @@ function claimReward(id) {
             // Re-renderizar el modal abierto para que el botón desaparezca
             showAchievementsModal();
         });
+    } else if (result.code === 'functions/failed-precondition') {
+        showCustomAlert('Condición no cumplida', 'Aún no cumples la condición de este logro.', 'warning');
+    } else if (result.alreadyClaimed) {
+        showCustomAlert('Ya reclamado', 'Ya habías reclamado este logro.', 'info');
     } else {
-        showCustomAlert('Error', 'Ya habías reclamado este logro o hubo un error.', 'error');
+        showCustomAlert('Error', result.error || 'No se pudo reclamar el logro. Inténtalo de nuevo.', 'error');
     }
 }
 
