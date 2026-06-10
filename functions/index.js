@@ -24,11 +24,9 @@ const { Logtail } = require('@logtail/node');
 admin.initializeApp();
 const db = admin.firestore();
 
-// Orígenes permitidos para todas las funciones callable (CORS)
-const ALLOWED_ORIGINS = [
-  'https://netlearn.net',
-  'https://netlearn-net-f0a15.web.app'
-];
+// Utilidades de seguridad compartidas (CORS, rate limiting, IP del cliente).
+// Centralizadas en security.js para que payments.js use la misma implementación.
+const { ALLOWED_ORIGINS, assertRateLimit, getClientIp } = require('./security');
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  LOGGER — Better Stack (Logtail)
@@ -428,68 +426,7 @@ exports.syncStreak = onCall({ region: 'us-central1', cors: ALLOWED_ORIGINS }, as
 // Mínimo 3, máximo 30 caracteres.
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,30}$/;
 
-// ═════════════════════════════════════════════════════════════════════════════
-//  RATE LIMITER
-//  Uso: await assertRateLimit(key, maxRequests, windowSeconds)
-//  Lanza HttpsError('resource-exhausted') si se supera el límite.
-//
-//  Estrategia: ventana deslizante basada en Firestore (_rateLimits/{key}).
-//  • Atómico: usa runTransaction para evitar race conditions entre instancias.
-//  • key        — identificador único del límite, p. ej. `login:username`
-//  • maxRequests — máx. intentos permitidos dentro del periodo
-//  • windowSeconds — duración de la ventana en segundos
-// ═════════════════════════════════════════════════════════════════════════════
-
-async function assertRateLimit(key, maxRequests, windowSeconds) {
-  const ref = db.collection('_rateLimits').doc(key);
-  const now = Date.now();
-  const windowMs = windowSeconds * 1000;
-  // `expiresAt` es un Timestamp para poder activar la política TTL de Firestore
-  // (Console → Firestore → TTL → colección `_rateLimits`, campo `expiresAt`)
-  // y que los documentos viejos se borren solos en lugar de acumularse.
-  const expiresAt = admin.firestore.Timestamp.fromMillis(now + windowMs);
-
-  const allowed = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-
-    if (!snap.exists || now - snap.data().windowStart > windowMs) {
-      // Primera petición o ventana expirada → reiniciar contador
-      tx.set(ref, { count: 1, windowStart: now, expiresAt });
-      return true;
-    }
-
-    const { count } = snap.data();
-    if (count >= maxRequests) return false;
-
-    tx.update(ref, { count: count + 1 });
-    return true;
-  });
-
-  if (!allowed) {
-    throw new HttpsError(
-      'resource-exhausted',
-      `Demasiados intentos. Espera ${Math.ceil(windowSeconds / 60)} minuto(s) y vuelve a intentarlo.`
-    );
-  }
-}
-
-/**
- * Devuelve la IP del cliente de una petición onCall (v2) de forma segura.
- * Se usa como segunda dimensión de rate limiting en endpoints sin autenticación,
- * donde limitar solo por el dato consultado (email/username) no impide que un
- * mismo atacante enumere muchos valores distintos.
- */
-function getClientIp(request) {
-  try {
-    const raw = request.rawRequest;
-    const fwd = raw?.headers?.['x-forwarded-for'];
-    const ip = (typeof fwd === 'string' && fwd.split(',')[0].trim()) || raw?.ip || 'unknown';
-    // Firestore no permite '/' en IDs de documento
-    return ip.replace(/\//g, '_');
-  } catch (_) {
-    return 'unknown';
-  }
-}
+// assertRateLimit y getClientIp ahora viven en ./security (importados arriba).
 
 //  Callable: verifica si un nombre de usuario ya está en uso.
 //  Solo retorna un booleano — nunca expone datos del usuario existente.

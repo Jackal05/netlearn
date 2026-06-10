@@ -40,7 +40,11 @@ service cloud.firestore {
                   // proExpiresAt indefinidamente desde el cliente (el cron de
                   // expiración nunca lo bajaría a Free). Se usa .get() porque estos
                   // campos pueden no existir en documentos legacy.
-                  && serverFieldsUnchanged(request.resource.data.user, resource.data.user);
+                  && serverFieldsUnchanged(request.resource.data.user, resource.data.user)
+                  // nameChanges solo puede crecer. Un cliente que lo reseteara a 0
+                  // obtendría cambios de nombre gratis ilimitados (claimUsername lee
+                  // este contador para cobrar 1000 nodos a partir del 2º cambio).
+                  && request.resource.data.user.get('nameChanges', 0) >= resource.data.user.get('nameChanges', 0);
 
 
       // Borrado: no permitido desde el cliente (solo Cloud Functions/Admin)

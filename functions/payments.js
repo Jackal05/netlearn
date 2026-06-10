@@ -5,6 +5,7 @@ require('dotenv').config();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { Client, Environment, LogLevel, OrdersController } = require('@paypal/paypal-server-sdk');
 const { Logtail } = require('@logtail/node');
+const { ALLOWED_ORIGINS, assertRateLimit } = require('./security');
 
 // ═══════════════════════════════════════════════════════════════════════
 //  LOGGER — Better Stack (Logtail)
@@ -168,12 +169,17 @@ async function initPayPalPlans() {
     return config;
 }
 
-exports.createCheckoutSession = onCall({ region: 'us-central1' }, async (request) => {
+exports.createCheckoutSession = onCall({ region: 'us-central1', cors: ALLOWED_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Debes iniciar sesión para realizar una compra.');
     }
 
     const uid = request.auth.uid;
+
+    // Rate limit: evita que un usuario genere decenas de sesiones de Stripe o
+    // suscripciones PayPal pendientes (abuso de recursos y ruido en los dashboards).
+    await assertRateLimit(`checkout:${uid}`, 10, 600);
+
     const { productId, provider } = request.data;
 
     if (!productId || !PRODUCTS[productId]) {
