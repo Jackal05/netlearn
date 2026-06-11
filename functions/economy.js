@@ -65,9 +65,14 @@ exports.completeLessonReward = onCall({ region: 'us-central1', cors: ALLOWED_ORI
   if (!request.auth) throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
   const uid = request.auth.uid;
 
-  const lessonId = request.data?.lessonId;
+  // BUG FIX: normalizar lessonId a entero. LESSON_META["1"] y LESSON_META[1]
+  // resuelven igual, pero completedLessons.includes() y arrayUnion() distinguen
+  // tipos: enviar "1" y luego 1 acreditaba la misma lección dos veces y
+  // contaminaba completedLessons con strings que el cliente no reconoce.
+  const lessonId = Number(request.data?.lessonId);
   const pointsClaimed = Number(request.data?.pointsClaimed);
 
+  if (!Number.isInteger(lessonId)) throw new HttpsError('invalid-argument', 'Lección no válida.');
   const meta = LESSON_META[lessonId];
   if (!meta) throw new HttpsError('invalid-argument', 'Lección no válida.');
   if (!Number.isFinite(pointsClaimed) || pointsClaimed < 0) {

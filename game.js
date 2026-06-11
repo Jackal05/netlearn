@@ -363,6 +363,15 @@ function checkAnswer() {
         const retryMsg = "<br><small style='color: #ef4444; font-weight: 600;'>🔄 Repasaremos esto al final de la lección.</small>";
         feedback.innerHTML = `<i class="fas fa-times-circle"></i> <strong style="color: #b91c1c;">Incorrecto.</strong> <span style="color: #334155;">${escapeHTML(explanation)}</span>${retryMsg}`;
 
+        // BUG FIX: dejar el botón en "Continuar" ANTES de la lógica de vidas.
+        // Si el usuario se quedaba sin energía y la recargaba desde el modal,
+        // el return temprano dejaba el botón en "Comprobar" → checkAnswer,
+        // que re-evaluaba el mismo ejercicio: encolaba otro reintento duplicado
+        // y descontaba otra vida.
+        currentLessonPoints += 5; // Crédito parcial por intento
+        checkBtn.textContent = 'Continuar';
+        checkBtn.onclick = nextExercise;
+
         if (!DB.isPro()) {
             const currentLives = DB.getStats().lives;
             DB.deductLife();
@@ -417,13 +426,8 @@ function checkAnswer() {
                         }
                     });
                 }, 1000);
-                return;
             }
         }
-
-        currentLessonPoints += 5; // Crédito parcial por intento
-        checkBtn.textContent = 'Continuar';
-        checkBtn.onclick = nextExercise;
     }
 }
 
@@ -550,6 +554,13 @@ function handleLessonKeydown(e) {
     const lessonView = document.getElementById('lesson-view');
     // Si la vista de lección no está activa, o si hay un modal de SweetAlert2 abierto
     if (!lessonView || lessonView.style.display === 'none' || document.body.classList.contains('swal2-shown')) return;
+
+    // BUG FIX: en la pantalla de completación no hay ejercicio activo.
+    // ArrowRight pulsaba el check-button residual (onclick = nextExercise) y
+    // re-ejecutaba completeLesson(); Escape mostraba el aviso engañoso de
+    // "perderás el progreso" con la lección ya completada.
+    const completionScreen = document.getElementById('completion-screen');
+    if (completionScreen && completionScreen.classList.contains('show')) return;
 
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         // Ignorar si el foco está en un input

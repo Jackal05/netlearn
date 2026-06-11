@@ -34,6 +34,24 @@ function test(name, fn) {
     }
 }
 
+// Tests asíncronos: se acumulan y el resumen final espera a que terminen.
+const pendingAsync = [];
+function testAsync(name, fn) {
+    pendingAsync.push(
+        Promise.resolve()
+            .then(fn)
+            .then(() => {
+                passed++;
+                console.log(`  ✔ ${name}`);
+            })
+            .catch(e => {
+                failed++;
+                failures.push({ name, error: e });
+                console.log(`  ✘ ${name}\n      → ${e.message}`);
+            })
+    );
+}
+
 function assert(cond, msg) {
     if (!cond) throw new Error(msg || 'assertion failed');
 }
@@ -543,10 +561,80 @@ test('functions/index.js re-exporta las 3 CFs de economy.js', () => {
     }
 });
 
+// ═══ 7. Recuperación de backup local (server-authoritative) ══════════════════
+// Si el backup de localStorage es "más nuevo" que Firestore, se restaura el
+// progreso local — pero los campos de economía (points, nodes, streak,
+// inventory) son server-only desde H-1 y deben preservarse desde Firestore.
+
+console.log('\n— Recuperación de backup (economía server-authoritative) —');
+
+testAsync('backup más nuevo NO pisa points/nodes/streak/inventory del servidor', async () => {
+    const DB = freshDB();
+    // Backup local con economía vieja, guardado "después" del último login
+    sb.localStorage.setItem('netlearn_data_backup', JSON.stringify({
+        ...DB._deepCopy(DB.data),
+        stats: { ...DB.data.stats, points: 10, nodes: 100, streak: 1 },
+        inventory: { streakFreezes: 0, xpMultiplierActiveUntil: null },
+        _uid: 'test-uid',
+        _savedAt: Date.now(),
+    }));
+    // Documento remoto con economía fresca (escrita por Cloud Functions)
+    const remote = DB._deepCopy(DB.data);
+    remote.stats.points = 555;
+    remote.stats.nodes = 999;
+    remote.stats.streak = 9;
+    remote.inventory = { streakFreezes: 3, xpMultiplierActiveUntil: null };
+    remote.user.lastLogin = Date.now() - 60000; // backup más nuevo que Firestore
+    DB._userRef = () => ({ get: async () => ({ exists: true, data: () => remote }) });
+
+    await DB._loadFromFirestore();
+
+    assertEqual(DB.data.stats.points, 555, 'points debe venir del servidor');
+    assertEqual(DB.data.stats.nodes, 999, 'nodes debe venir del servidor');
+    assertEqual(DB.data.stats.streak, 9, 'streak debe venir del servidor');
+    assertEqual(DB.data.inventory.streakFreezes, 3, 'inventory debe venir del servidor');
+});
+
+testAsync('backup más nuevo fusiona completedLessons (unión servidor + local)', async () => {
+    const DB = freshDB();
+    sb.localStorage.setItem('netlearn_data_backup', JSON.stringify({
+        ...DB._deepCopy(DB.data),
+        progress: { completedLessons: [1, 2, 3], placementUnlockedLessons: [], unlockedModules: [0], claimedAchievements: ['first_lesson'] },
+        _uid: 'test-uid',
+        _savedAt: Date.now(),
+    }));
+    const remote = DB._deepCopy(DB.data);
+    remote.progress.completedLessons = [1, 2];
+    remote.progress.claimedAchievements = [];
+    remote.user.lastLogin = Date.now() - 60000;
+    DB._userRef = () => ({ get: async () => ({ exists: true, data: () => remote }) });
+
+    await DB._loadFromFirestore();
+
+    assertEqual(JSON.stringify([...DB.data.progress.completedLessons].sort()), '[1,2,3]',
+        'completedLessons debe ser la unión de servidor y backup');
+    assert(DB.data.progress.claimedAchievements.includes('first_lesson'),
+        'claimedAchievements del backup no debe perderse de la UI');
+});
+
+// ═══ 8. Validación de tipos en economy.js (anti doble recompensa) ════════════
+
+console.log('\n— economy.js: normalización de lessonId —');
+
+test('completeLessonReward normaliza lessonId a entero ("1" y 1 son la misma lección)', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'functions', 'economy.js'), 'utf8');
+    assert(src.includes('Number(request.data?.lessonId)'),
+        'economy.js debe convertir lessonId con Number()');
+    assert(src.includes('Number.isInteger(lessonId)'),
+        'economy.js debe validar lessonId con Number.isInteger()');
+});
+
 // ═══ Resultado ═══════════════════════════════════════════════════════════════
 
-console.log(`\n${'═'.repeat(60)}`);
-console.log(`Resultado: ${passed} pasaron, ${failed} fallaron`);
-if (failed > 0) {
-    process.exitCode = 1;
-}
+Promise.all(pendingAsync).then(() => {
+    console.log(`\n${'═'.repeat(60)}`);
+    console.log(`Resultado: ${passed} pasaron, ${failed} fallaron`);
+    if (failed > 0) {
+        process.exitCode = 1;
+    }
+});

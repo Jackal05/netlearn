@@ -285,6 +285,32 @@ class FirebaseDB {
                     this.data.user.productId = remote.user?.productId ?? this.data.user.productId;
                     this.data.user.paymentProvider = remote.user?.paymentProvider ?? this.data.user.paymentProvider;
                     this.data.user.paypalSubscriptionId = remote.user?.paypalSubscriptionId ?? this.data.user.paypalSubscriptionId;
+
+                    // BUG FIX — Economía server-authoritative (H-1): el cliente ya
+                    // no escribe points/nodes/streak/inventory, así que el backup
+                    // local nunca puede ser más fiable que Firestore para estos
+                    // campos. Restaurarlos del backup pisaba en memoria los valores
+                    // frescos del servidor en cada _loadFromFirestore() a mitad de
+                    // sesión (compras, canje de promo, polling post-pago): el saldo
+                    // recién acreditado por el webhook "desaparecía" de la UI y
+                    // checkPaymentStatus no detectaba los nodos acreditados.
+                    const remoteStats = remote.stats || {};
+                    this.data.stats.points = remoteStats.points ?? this.data.stats.points;
+                    this.data.stats.nodes = remoteStats.nodes ?? this.data.stats.nodes;
+                    this.data.stats.streak = remoteStats.streak ?? this.data.stats.streak;
+                    this.data.stats.lastLoginDate = remoteStats.lastLoginDate ?? this.data.stats.lastLoginDate;
+                    this.data.inventory = { ...DEFAULT_DATA.inventory, ...(remote.inventory || {}) };
+                    // completedLessons / claimedAchievements también son server-only,
+                    // pero el backup puede contener avances hechos sin conexión que
+                    // la CF aún no registró — unión para no perderlos de la UI.
+                    this.data.progress.completedLessons = [...new Set([
+                        ...(remote.progress?.completedLessons || []),
+                        ...this.data.progress.completedLessons
+                    ])];
+                    this.data.progress.claimedAchievements = [...new Set([
+                        ...(remote.progress?.claimedAchievements || []),
+                        ...this.data.progress.claimedAchievements
+                    ])];
                 }
                 this.syncOfflineLives();
                 // Re-intentar sincronizar el progreso recuperado con Firestore.
