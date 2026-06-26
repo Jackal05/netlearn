@@ -12,6 +12,11 @@ functions/.env
 # El archivo de ejemplo SÍ debe estar en el repo (no contiene valores reales)
 !functions/.env.example
 
+# Claves de cuenta de servicio (Firebase Admin) — NUNCA subir al repo
+serviceAccountKey.json
+**/serviceAccountKey.json
+*-firebase-adminsdk-*.json
+
 # ─── Firebase emulators ──────────────────────────────────────────────────────
 .firebase/
 firebase-debug.log
