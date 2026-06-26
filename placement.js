@@ -221,10 +221,13 @@ function showPlacementQuestion() {
         const container = document.getElementById('placement-question-container');
         if (!container) return;
 
-        let html = `<p class="question-text" style="font-size: 18px; margin-bottom: 20px;">${escapeHTML(q.question)}</p>`;
+        let html = `<p class="question-text">${escapeHTML(q.question)}</p>`;
         html += `<div class="options-grid">`;
         q.options.forEach((opt, idx) => {
-            html += `<button type="button" class="option-btn" data-index="${idx}">${escapeHTML(opt)}</button>`;
+            html += `<button type="button" class="option-btn" data-index="${idx}">` +
+                `<span class="option-letter">${String.fromCharCode(65 + idx)}</span>` +
+                `<span class="option-text">${escapeHTML(opt)}</span>` +
+                `</button>`;
         });
         html += `</div>`;
 

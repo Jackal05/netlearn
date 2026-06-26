@@ -222,7 +222,10 @@ function renderExercise() {
                 <h3 class="question-text">${escapeHTML(exercise.question)}</h3>
                 <div class="options-grid">
                     ${exercise.options.map((opt, i) => `
-                        <button class="option-btn" data-index="${i}">${escapeHTML(opt)}</button>
+                        <button class="option-btn" data-index="${i}">
+                            <span class="option-letter">${String.fromCharCode(65 + i)}</span>
+                            <span class="option-text">${escapeHTML(opt)}</span>
+                        </button>
                     `).join('')}
                 </div>
             </div>
@@ -304,8 +307,13 @@ function checkAnswer() {
 
         document.querySelectorAll('.option-btn').forEach(b => {
             b.disabled = true;
-            if (parseInt(b.dataset.index) === exercise.correctAnswer) b.classList.add('correct');
-            else if (b.classList.contains('selected')) b.classList.add('incorrect');
+            if (parseInt(b.dataset.index) === exercise.correctAnswer) {
+                b.classList.add('correct');
+                b.insertAdjacentHTML('beforeend', '<i class="fas fa-check option-status"></i>');
+            } else if (b.classList.contains('selected')) {
+                b.classList.add('incorrect');
+                b.insertAdjacentHTML('beforeend', '<i class="fas fa-times option-status"></i>');
+            }
         });
 
     } else if (exercise.type === 'input') {
@@ -336,8 +344,8 @@ function checkAnswer() {
     feedback.style.display = 'block';
 
     if (isCorrect) {
-        feedback.className = 'feedback success';
-        feedback.innerHTML = `<i class="fas fa-check-circle"></i> <strong style="color: #15803d;">¡Correcto!</strong> <span style="color: #334155;">${escapeHTML(explanation)}</span>`;
+        feedback.className = 'feedback correct';
+        feedback.innerHTML = `<i class="fas fa-check-circle"></i> <strong>¡Correcto!</strong> <span>${escapeHTML(explanation)}</span>`;
         currentLessonPoints += 10;
 
         if (!exercise.isRetry) correctFirstTryCount++;
@@ -347,14 +355,14 @@ function checkAnswer() {
         checkBtn.className = 'action-btn success';
 
     } else {
-        feedback.className = 'feedback error';
+        feedback.className = 'feedback incorrect';
 
         // Re-encolar el ejercicio para repaso al final
         const retryExercise = { ...exercise, isRetry: true };
         currentActiveLesson.exercises.push(retryExercise);
 
-        const retryMsg = "<br><small style='color: #ef4444; font-weight: 600;'>🔄 Repasaremos esto al final de la lección.</small>";
-        feedback.innerHTML = `<i class="fas fa-times-circle"></i> <strong style="color: #b91c1c;">Incorrecto.</strong> <span style="color: #334155;">${escapeHTML(explanation)}</span>${retryMsg}`;
+        const retryMsg = "<br><small class='feedback-retry-note'>🔄 Repasaremos esto al final de la lección.</small>";
+        feedback.innerHTML = `<i class="fas fa-times-circle"></i> <strong>Incorrecto.</strong> <span>${escapeHTML(explanation)}</span>${retryMsg}`;
 
         // BUG FIX: dejar el botón en "Continuar" ANTES de la lógica de vidas.
         // Si el usuario se quedaba sin energía y la recargaba desde el modal,
