@@ -842,7 +842,7 @@ const lessons = [
         description: "El futuro del direccionamiento IP",
         module: "Módulo 4: Avanzado",
         locked: true,
-        requiresPro: true,
+        requiresPro: false,
         exercises: [
             {
                 type: "theory",
@@ -902,7 +902,7 @@ const lessons = [
         description: "Redes virtuales y segmentación lógica",
         module: "Módulo 4: Avanzado",
         locked: true,
-        requiresPro: true,
+        requiresPro: false,
         exercises: [
             {
                 type: "theory",
@@ -962,7 +962,7 @@ const lessons = [
         description: "Priorización de tráfico en redes",
         module: "Módulo 4: Avanzado",
         locked: true,
-        requiresPro: true,
+        requiresPro: false,
         exercises: [
             {
                 type: "theory",
@@ -1023,7 +1023,7 @@ const lessons = [
         description: "WiFi, estándares y seguridad inalámbrica",
         module: "Módulo 4: Avanzado",
         locked: true,
-        requiresPro: true,
+        requiresPro: false,
         exercises: [
             {
                 type: "theory",

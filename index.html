@@ -71,7 +71,9 @@
                     https://cdn.jsdelivr.net
                     https://api-m.paypal.com
                     https://netlearn.net
-                    wss://*.firebaseio.com;
+                    wss://*.firebaseio.com
+                    http://localhost:* http://127.0.0.1:*
+                    ws://localhost:* ws://127.0.0.1:*;
         frame-src   'self'
                     https://netlearn.net
                     https://*.firebaseapp.com
@@ -701,32 +703,6 @@
                         </div>
                     </div>
 
-                    <!-- Plan Pro -->
-                    <div class="store-section" id="store-pro-section">
-                        <div class="store-header">
-                            <h2><i class="fas fa-crown" style="color: #f59e0b;"></i> NetLearn <span style="color: #f59e0b;">Pro</span></h2>
-                            <p>Desbloquea todo el contenido con vidas ilimitadas y acceso completo.</p>
-                        </div>
-                        <div class="store-pro-banner" id="btn-store-pro-banner" role="button" tabindex="0" aria-label="Ver planes Pro">
-                            <div class="store-pro-features">
-                                <span><i class="fas fa-infinity"></i> Vidas ilimitadas</span>
-                                <span><i class="fas fa-unlock-alt"></i> Acceso total</span>
-                                <span><i class="fas fa-certificate"></i> Certificado oficial</span>
-                                <span><i class="fas fa-snowflake"></i> Protector de racha</span>
-                            </div>
-                            <div class="store-pro-cta">
-                                <div class="store-pro-price">
-                                    <span class="store-pro-from">Desde</span>
-                                    <span class="store-pro-amount">$3.33</span>
-                                    <span class="store-pro-period">/mes</span>
-                                </div>
-                                <button class="store-item-btn store-item-btn--pro" id="btn-view-pro-plans">
-                                    <i class="fas fa-crown"></i> Ver planes
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
 
                 <!-- Profile View -->
@@ -778,11 +754,6 @@
                     </div>
 
                     <div class="profile-settings-actions">
-                        <button id="profile-manage-pro-btn" class="button btn-manage-pro"
-                            style="display: none;">
-                            <i class="fas fa-crown"></i> Gestionar Suscripción Pro
-                        </button>
-
                         <!-- Theme Toggle moved from header -->
                         <button id="theme-toggle" class="btn-ghost btn-theme-toggle"
                             title="Modo Claro / Oscuro">

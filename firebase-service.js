@@ -1111,7 +1111,7 @@ class FirebaseDB {
         return this.data.user.plan || 'free';
     }
 
-    /** Uso interno. Para actualizar desde el cliente, usar upgradeToPro(). */
+    /** Uso interno. El plan solo lo escriben las Cloud Functions (Admin SDK). */
     setPlan(plan) {
         this.data.user.plan = plan;
         this._scheduleSave();
@@ -1132,29 +1132,6 @@ class FirebaseDB {
     setEmailNotifications(value) {
         this.data.user.emailNotifications = !!value;
         this._scheduleSave();
-    }
-
-    /**
-     * Sube el plan a 'pro' de forma segura via Cloud Function.
-     * El cliente envía el token de pago; el servidor lo valida y escribe en Firestore.
-     * @param {string} paymentToken — Token del proveedor de pagos (Stripe, etc.)
-     * @returns {Promise<{success: boolean, message?: string, error?: string}>}
-     */
-    async upgradeToPro(paymentToken) {
-        try {
-            const upgradeFn = functions.httpsCallable('validatePlanUpgrade');
-            const result = await upgradeFn({ paymentToken });
-
-            if (result.data.success) {
-                this.data.user.plan = 'pro';   // Sincronizar memoria
-                return { success: true, message: result.data.message };
-            }
-            return { success: false, error: 'El pago no pudo ser confirmado.' };
-        } catch (e) {
-            const msg = e?.details || e?.message || 'Error al procesar el pago.';
-            console.error('upgradeToPro error:', e);
-            return { success: false, error: msg };
-        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

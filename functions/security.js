@@ -8,6 +8,7 @@
  */
 
 const admin = require('firebase-admin');
+const { Timestamp } = require('firebase-admin/firestore');
 const { HttpsError } = require('firebase-functions/v2/https');
 
 const db = admin.firestore();
@@ -27,7 +28,7 @@ async function assertRateLimit(key, maxRequests, windowSeconds) {
   const ref = db.collection('_rateLimits').doc(key);
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
-  const expiresAt = admin.firestore.Timestamp.fromMillis(now + windowMs);
+  const expiresAt = Timestamp.fromMillis(now + windowMs);
 
   const allowed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);

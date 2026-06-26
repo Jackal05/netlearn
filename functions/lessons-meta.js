@@ -69,22 +69,22 @@ const LESSON_META = {
   "12": {
     "module": 4,
     "maxPoints": 30,
-    "requiresPro": true
+    "requiresPro": false
   },
   "13": {
     "module": 4,
     "maxPoints": 30,
-    "requiresPro": true
+    "requiresPro": false
   },
   "14": {
     "module": 4,
     "maxPoints": 30,
-    "requiresPro": true
+    "requiresPro": false
   },
   "15": {
     "module": 4,
     "maxPoints": 30,
-    "requiresPro": true
+    "requiresPro": false
   }
 };
 

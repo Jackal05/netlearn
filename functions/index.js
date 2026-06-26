@@ -4,10 +4,8 @@
  *
  *  ① onUserCreated      Auth trigger — crea el doc Firestore al registrarse
  *  ② onUserDeleted      Auth trigger — limpia Firestore al borrar la cuenta
- *  ③ validatePlanUpgrade  Callable  — sube el plan a "pro" de forma segura
- *  ④ syncStreak           Callable  — calcula y valida la racha en el servidor
- *  ⑭ checkExpiredSubscriptions  Scheduled (daily) — baja a Free usuarios expirados y envía avisos
- *  ⑯ sendDailyReminders         Scheduled (daily 20:00 UTC) — recordatorios de racha por email
+ *  ③ syncStreak           Callable  — calcula y valida la racha en el servidor
+ *  ④ sendDailyReminders         Scheduled (daily 20:00 UTC) — recordatorios de racha por email
  *
  * ─────────────────────────────────────────────────────────────────────────────
  */
@@ -17,12 +15,12 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { auth } = require('firebase-functions/v1');  // auth triggers solo en v1
 const admin = require('firebase-admin');
 require('dotenv').config();
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const nodemailer = require('nodemailer');
 const { Logtail } = require('@logtail/node');
 
 admin.initializeApp();
 const db = admin.firestore();
+const { FieldValue } = require('firebase-admin/firestore');
 
 // Utilidades de seguridad compartidas (CORS, rate limiting, IP del cliente).
 // Centralizadas en security.js para que payments.js use la misma implementación.
@@ -191,116 +189,6 @@ exports.onUserDeleted = auth.user().onDelete(async (user) => {
     logger.info('Usuario eliminado de Firestore', { uid, email, releasedUsername: username || null });
   } catch (e) {
     logger.error('Error al eliminar docs en onUserDeleted', { uid, email, error: e?.message });
-  }
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  ③ validatePlanUpgrade
-//  Callable: el cliente llama esta función para subir su plan a "pro".
-//
-//  FLUJO:
-//   1. Cliente envía { paymentToken } (token de Stripe / otro proveedor)
-//   2. La función valida el token con el proveedor de pagos
-//   3. Si es válido, actualiza user.plan = 'pro' en Firestore
-//   4. Devuelve { success: true } al cliente
-//
-//  SEGURIDAD: el campo user.plan en Firestore NO puede ser modificado
-//  desde el cliente (ver firestore.rules). Solo esta función puede hacerlo
-//  usando el Admin SDK (que omite las reglas).
-// ═════════════════════════════════════════════════════════════════════════════
-
-exports.validatePlanUpgrade = onCall({ region: 'us-central1', cors: ALLOWED_ORIGINS }, async (request) => {
-  // El usuario debe estar autenticado
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para actualizar tu plan.');
-  }
-
-  const uid = request.auth.uid;
-  const paymentToken = request.data?.paymentToken;
-
-  if (!paymentToken || typeof paymentToken !== 'string' || !/^pi_[A-Za-z0-9_]+$/.test(paymentToken)) {
-    throw new HttpsError('invalid-argument', 'Se requiere un token de pago válido.');
-  }
-
-  // Rate limit: protege contra escaneo de PaymentIntents ajenos por fuerza bruta
-  await assertRateLimit(`planUpgrade:${uid}`, 10, 3600);
-
-  // ── VALIDAR PAGO CON STRIPE ──────────────────────────────────────────
-  // paymentToken debe ser el ID de un PaymentIntent de Stripe (pi_...)
-  if (!process.env.STRIPE_SECRET_KEY) {
-    logger.error('STRIPE_SECRET_KEY no configurada en variables de entorno');
-    throw new HttpsError('internal', 'El sistema de pagos no está configurado correctamente.');
-  }
-
-  let paymentIntent;
-  try {
-    paymentIntent = await stripe.paymentIntents.retrieve(paymentToken);
-  } catch (stripeErr) {
-    logger.error('Error al verificar PaymentIntent con Stripe', { uid, error: stripeErr.message });
-    throw new HttpsError('invalid-argument', 'Token de pago inválido o no encontrado.');
-  }
-
-  if (paymentIntent.status !== 'succeeded') {
-    throw new HttpsError('failed-precondition', `El pago no fue completado (estado: ${paymentIntent.status}).`);
-  }
-
-  // Validar monto y moneda: un pago de menor valor (ej. paquete de nodos)
-  // no debe poder canjearse como plan Pro.
-  const PRO_MONTHLY_CENTS = 499;
-  const PRO_ANNUAL_CENTS = 3999;
-  if (paymentIntent.currency !== 'usd' || paymentIntent.amount < PRO_MONTHLY_CENTS) {
-    logger.warn('PaymentIntent con monto/moneda insuficiente para Pro', {
-      uid, paymentToken, amount: paymentIntent.amount, currency: paymentIntent.currency
-    });
-    throw new HttpsError('failed-precondition', 'El pago no corresponde a un plan Pro.');
-  }
-  const isAnnual = paymentIntent.amount >= PRO_ANNUAL_CENTS;
-  const proSince = Date.now();
-  const proExpiresAt = proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
-
-  try {
-    const userRef = db.collection('users').doc(uid);
-    const usedRef = db.collection('_usedPayments').doc(paymentToken);
-
-    // ── PROTECCIÓN CONTRA REPLAY (atómica) ─────────────────────────────
-    // tx.create() falla si el documento ya existe, por lo que dos llamadas
-    // concurrentes con el mismo PaymentIntent no pueden canjearlo dos veces
-    // (el antiguo get()+batch tenía una ventana de carrera entre ambos pasos).
-    const result = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      if (!snap.exists) {
-        throw new HttpsError('not-found', 'Usuario no encontrado en la base de datos.');
-      }
-      if (snap.data().user?.plan === 'pro') {
-        return { alreadyPro: true };
-      }
-
-      tx.create(usedRef, { uid, redeemedAt: Date.now(), type: 'plan', source: 'stripe-pi' });
-      tx.update(userRef, {
-        'user.plan': 'pro',
-        'user.proSince': proSince,
-        'user.proExpiresAt': proExpiresAt,
-        'user.productId': isAnnual ? 'pro_annual' : 'pro_monthly',
-        'user.paymentProvider': 'stripe',
-      });
-      return { alreadyPro: false };
-    });
-
-    if (result.alreadyPro) {
-      return { success: true, alreadyPro: true, message: 'El usuario ya tiene plan Pro.' };
-    }
-
-    logger.info('Plan Pro activado via validatePlanUpgrade', { uid, paymentToken, proExpiresAt: new Date(proExpiresAt).toISOString() });
-    return { success: true, alreadyPro: false, message: '¡Plan Pro activado correctamente!' };
-
-  } catch (e) {
-    if (e instanceof HttpsError) throw e;
-    // ALREADY_EXISTS de tx.create → el PaymentIntent ya fue canjeado
-    if (e?.code === 6 || /already exists/i.test(e?.message || '')) {
-      throw new HttpsError('already-exists', 'Este pago ya fue aplicado previamente.');
-    }
-    logger.error('Error al actualizar plan en validatePlanUpgrade', { uid, error: e?.message });
-    throw new HttpsError('internal', 'Error interno al procesar la actualización de plan.');
   }
 });
 
@@ -608,10 +496,10 @@ exports.claimUsername = onCall({ region: 'us-central1', cors: ALLOWED_ORIGINS },
       // El reclamo de configuración inicial no incrementa el contador.
       const userUpdate = { 'user.name': username };
       if (!isSetupClaim) {
-        userUpdate['user.nameChanges'] = admin.firestore.FieldValue.increment(1);
+        userUpdate['user.nameChanges'] = FieldValue.increment(1);
       }
       if (requiresPayment) {
-        userUpdate['stats.nodes'] = admin.firestore.FieldValue.increment(-NODE_COST);
+        userUpdate['stats.nodes'] = FieldValue.increment(-NODE_COST);
       }
       tx.update(userRef, userUpdate);
 
@@ -698,8 +586,14 @@ exports.loginWithUsername = onCall({ region: 'us-central1', cors: ALLOWED_ORIGIN
   }
 
   try {
+    // En local, el Functions Emulator define FIREBASE_AUTH_EMULATOR_HOST. La REST
+    // API de Identity Toolkit debe apuntar al emulador (si no, verificaría la
+    // contraseña contra producción y los usuarios sembrados en local fallarían).
+    const idtkBase = process.env.FIREBASE_AUTH_EMULATOR_HOST
+      ? `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com`
+      : 'https://identitytoolkit.googleapis.com';
     const authRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`,
+      `${idtkBase}/v1/accounts:signInWithPassword?key=${apiKey}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -725,174 +619,6 @@ exports.loginWithUsername = onCall({ region: 'us-central1', cors: ALLOWED_ORIGIN
     throw new HttpsError('unauthenticated', 'Credenciales incorrectas.');
   }
 });
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  ⑩ redeemPromoCode
-//  Callable: valida un código promocional en el servidor y activa Pro.
-//
-//  SEGURIDAD: el código se valida SIEMPRE con Admin SDK. Las Firestore Rules
-//  declaran `user.plan` como inmutable desde el cliente, por lo que esta CF
-//  es el único camino para activar Pro vía código.
-//
-//  Configuración: definir PROMO_CODE_PRO en Firebase Functions config:
-//    firebase functions:config:set app.promo_code_pro="TUNE_CODE"
-//  o como variable de entorno en .env.local (Functions Emulator).
-// ═════════════════════════════════════════════════════════════════════════════
-
-exports.redeemPromoCode = onCall({ region: 'us-central1', cors: ALLOWED_ORIGINS }, async (request) => {
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para canjear un código.');
-  }
-
-  const uid = request.auth.uid;
-  const code = (request.data?.code || '').trim().toUpperCase();
-
-  if (!code) {
-    throw new HttpsError('invalid-argument', 'Debes ingresar un código promocional.');
-  }
-
-  // Rate limiting: máx 5 intentos por usuario cada hora
-  // (previene brute-force aunque el código no sea visible en el cliente)
-  await assertRateLimit(`redeemPromo:${uid}`, 5, 3600);
-
-  // El código válido SOLO puede venir de la variable de entorno.
-  // Antes existía un fallback hardcodeado ('NETLPRO') que, si el .env no se
-  // cargaba en producción, dejaba un código público adivinable activo.
-  const validCode = (process.env.PROMO_CODE_PRO || '').toUpperCase();
-  if (!validCode) {
-    logger.error('PROMO_CODE_PRO no configurado — canje de códigos deshabilitado');
-    throw new HttpsError('failed-precondition', 'Los códigos promocionales no están disponibles por el momento.');
-  }
-  if (code !== validCode) {
-    throw new HttpsError('not-found', 'El código ingresado no es válido.');
-  }
-
-  const userRef = db.collection('users').doc(uid);
-  const snap = await userRef.get();
-
-  if (!snap.exists) {
-    throw new HttpsError('not-found', 'Usuario no encontrado.');
-  }
-
-  if (snap.data().user?.plan === 'pro') {
-    return { success: true, alreadyPro: true };
-  }
-
-  await userRef.update({
-    'user.plan': 'pro',
-    'user.proSince': Date.now()
-  });
-
-  logger.info('Código promocional canjeado', { uid });
-  return { success: true, alreadyPro: false };
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  ⑪ cancelSubscription
-//  Callable: baja el plan del usuario de “pro” a “free” de forma segura.
-//  Solo el propio usuario puede cancelar su suscripción.
-// ═════════════════════════════════════════════════════════════════════════════
-
-exports.cancelSubscription = onCall({ region: 'us-central1', cors: ALLOWED_ORIGINS }, async (request) => {
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para cancelar tu suscripción.');
-  }
-
-  const uid = request.auth.uid;
-  const userRef = db.collection('users').doc(uid);
-  const snap = await userRef.get();
-
-  if (!snap.exists) {
-    throw new HttpsError('not-found', 'Usuario no encontrado.');
-  }
-
-  const userData = snap.data().user || {};
-  const paymentProvider = userData.paymentProvider;
-  const paypalSubscriptionId = userData.paypalSubscriptionId;
-
-  // Si es PayPal, cancelar la suscripción recurrente antes de limpiar Firestore
-  if (paymentProvider === 'paypal' && paypalSubscriptionId) {
-    try {
-      await cancelPayPalSubscription(paypalSubscriptionId);
-      console.log(`✅ Suscripción PayPal ${paypalSubscriptionId} cancelada para uid: ${uid}`);
-    } catch (e) {
-      console.error(`⚠️ Error cancelando suscripción PayPal ${paypalSubscriptionId}:`, e.message);
-    }
-  }
-
-  await userRef.update({
-    'user.plan': 'free',
-    'user.cancelledAt': Date.now(),
-    'user.proSince': null,
-    'user.proExpiresAt': null,
-    'user.productId': null,
-    'user.paymentProvider': null,
-    'user.paypalSubscriptionId': null,
-  });
-
-  return { success: true };
-});
-
-// ─── Helper: Consulta el estado de una suscripción PayPal ─────────────────────
-// Devuelve el status ('ACTIVE', 'CANCELLED', 'SUSPENDED', 'EXPIRED', ...) o
-// null si la API no responde (en cuyo caso el llamador decide el fallback).
-async function getPayPalSubscriptionStatus(subscriptionId) {
-  const credentials = Buffer.from(
-    `${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
-  ).toString('base64');
-
-  const tokenRes = await fetch('https://api-m.paypal.com/v1/oauth2/token', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Basic ${credentials}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials',
-  });
-  if (!tokenRes.ok) return null;
-  const { access_token } = await tokenRes.json();
-
-  const subRes = await fetch(
-    `https://api-m.paypal.com/v1/billing/subscriptions/${subscriptionId}`,
-    { headers: { 'Authorization': `Bearer ${access_token}` } }
-  );
-  if (!subRes.ok) return null;
-  const sub = await subRes.json();
-  return sub.status || null;
-}
-
-// ─── Helper: Cancela suscripción PayPal vía REST API ──────────────────────────
-async function cancelPayPalSubscription(subscriptionId) {
-  const credentials = Buffer.from(
-    `${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
-  ).toString('base64');
-
-  const tokenRes = await fetch('https://api-m.paypal.com/v1/oauth2/token', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Basic ${credentials}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials',
-  });
-  const { access_token } = await tokenRes.json();
-
-  const cancelRes = await fetch(
-    `https://api-m.paypal.com/v1/billing/subscriptions/${subscriptionId}/cancel`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${access_token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ reason: 'Cancelled by user request' }),
-    }
-  );
-  // 422 = ya estaba cancelada — no es error fatal
-  if (!cancelRes.ok && cancelRes.status !== 422) {
-    throw new Error(`PayPal cancel API returned ${cancelRes.status}`);
-  }
-}
 
 // ═════════════════════════════════════════════════════════════════════════════
 //  ⑫ createCheckoutSession
@@ -1081,257 +807,6 @@ exports.sendPasswordResetEmail = onCall({ region: 'us-central1', cors: ALLOWED_O
     throw new HttpsError('internal', 'No se pudo enviar el correo. Intenta de nuevo más tarde.');
   }
 });
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  ⑭ checkExpiredSubscriptions
-//  Scheduled: se ejecuta diariamente a medianoche UTC.
-//  - Busca usuarios Pro cuya suscripción ya expiró → los baja a Free + envía email.
-//  - Busca usuarios Pro que expiran en los próximos 7 días → envía aviso previo.
-// ═════════════════════════════════════════════════════════════════════════════
-
-function buildExpirationHtml(name, expiresAt) {
-  const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tu suscripción Pro ha expirado – NetLearn</title>
-</head>
-<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 0;">
-    <tr><td align="center">
-      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.10);">
-        <tr>
-          <td style="background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);padding:36px 40px;text-align:center;">
-            <div style="color:#ffffff;font-size:28px;font-weight:800;letter-spacing:-0.5px;">NetLearn</div>
-            <div style="color:rgba(255,255,255,0.80);font-size:13px;margin-top:4px;letter-spacing:1px;text-transform:uppercase;">Conecta con el Conocimiento</div>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:36px 40px 0;text-align:center;">
-            <div style="display:inline-block;background:#fff3e0;border-radius:50%;width:72px;height:72px;line-height:72px;font-size:32px;text-align:center;">⏰</div>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:24px 40px 8px;text-align:center;">
-            <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1B3B5F;">Tu suscripción Pro ha expirado</h1>
-            <p style="margin:0 0 8px;font-size:15px;color:#475569;line-height:1.6;">
-              Hola <strong>${name}</strong>, tu plan <strong>Pro</strong> expiró el <strong>${expiresStr}</strong>.
-            </p>
-            <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
-              Tu cuenta ha sido cambiada al plan <strong>Free</strong>. Puedes renovar en cualquier momento para recuperar el acceso a todo el contenido.
-            </p>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:0 40px 28px;text-align:center;">
-            <a href="https://netlearn.net" style="display:inline-block;background:linear-gradient(135deg,#049FD9 0%,#0077b6 100%);color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;padding:16px 40px;border-radius:10px;letter-spacing:0.3px;box-shadow:0 4px 14px rgba(4,159,217,0.40);">
-              Renovar mi suscripción
-            </a>
-          </td>
-        </tr>
-        <tr>
-          <td style="background:#f8fafc;padding:20px 40px;text-align:center;border-top:1px solid #e2e8f0;">
-            <p style="margin:0;font-size:12px;color:#94a3b8;">
-              © ${new Date().getFullYear()} <strong>NetLearn</strong> · Desarrollado por Lama IT Solutions<br>
-              <a href="https://netlearn.net" style="color:#049FD9;text-decoration:none;">netlearn.net</a>
-            </p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
-}
-
-function buildExpiryWarningHtml(name, expiresAt) {
-  const expiresStr = new Date(expiresAt).toLocaleDateString('es-DO', { day: 'numeric', month: 'long', year: 'numeric' });
-  const daysLeft = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tu suscripción Pro expira pronto – NetLearn</title>
-</head>
-<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 0;">
-    <tr><td align="center">
-      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.10);">
-        <tr>
-          <td style="background:linear-gradient(135deg,#049FD9 0%,#1B3B5F 100%);padding:36px 40px;text-align:center;">
-            <div style="color:#ffffff;font-size:28px;font-weight:800;letter-spacing:-0.5px;">NetLearn</div>
-            <div style="color:rgba(255,255,255,0.80);font-size:13px;margin-top:4px;letter-spacing:1px;text-transform:uppercase;">Conecta con el Conocimiento</div>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:36px 40px 0;text-align:center;">
-            <div style="display:inline-block;background:#e8f4fd;border-radius:50%;width:72px;height:72px;line-height:72px;font-size:32px;text-align:center;">🔔</div>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:24px 40px 8px;text-align:center;">
-            <h1 style="margin:0 0 12px;font-size:24px;font-weight:700;color:#1B3B5F;">Tu suscripción expira en ${daysLeft} día${daysLeft === 1 ? '' : 's'}</h1>
-            <p style="margin:0 0 8px;font-size:15px;color:#475569;line-height:1.6;">
-              Hola <strong>${name}</strong>, tu plan <strong>Pro</strong> expirará el <strong>${expiresStr}</strong>.
-            </p>
-            <p style="margin:0 0 28px;font-size:15px;color:#475569;line-height:1.6;">
-              Renueva ahora para seguir disfrutando de acceso ilimitado a todos los cursos sin interrupciones.
-            </p>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:0 40px 28px;text-align:center;">
-            <a href="https://netlearn.net" style="display:inline-block;background:linear-gradient(135deg,#049FD9 0%,#0077b6 100%);color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;padding:16px 40px;border-radius:10px;letter-spacing:0.3px;box-shadow:0 4px 14px rgba(4,159,217,0.40);">
-              Renovar mi suscripción
-            </a>
-          </td>
-        </tr>
-        <tr>
-          <td style="background:#f8fafc;padding:20px 40px;text-align:center;border-top:1px solid #e2e8f0;">
-            <p style="margin:0;font-size:12px;color:#94a3b8;">
-              © ${new Date().getFullYear()} <strong>NetLearn</strong> · Desarrollado por Lama IT Solutions<br>
-              <a href="https://netlearn.net" style="color:#049FD9;text-decoration:none;">netlearn.net</a>
-            </p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
-}
-
-exports.checkExpiredSubscriptions = onSchedule(
-  { schedule: 'every 24 hours', region: 'us-central1', timeZone: 'UTC' },
-  async () => {
-    const now = Date.now();
-    const in7Days = now + 7 * 24 * 60 * 60 * 1000;
-    const transporter = getMailTransporter();
-    const usersRef = db.collection('users');
-
-    // ── 1. Usuarios expirados ────────────────────────────────────────────
-    const expiredSnap = await usersRef
-      .where('user.plan', '==', 'pro')
-      .where('user.proExpiresAt', '<=', now)
-      .get();
-
-    let downgradeCount = 0;
-    let renewalRescueCount = 0;
-    for (const doc of expiredSnap.docs) {
-      // Aislar cada usuario: un fallo individual no debe abortar el resto del cron
-      try {
-        const data = doc.data();
-        const email = data.user?.email;
-        const name = data.user?.name || 'usuario';
-        const exAt = data.user?.proExpiresAt;
-        const paypalSubId = data.user?.paypalSubscriptionId;
-
-        // ── Suscripciones recurrentes de PayPal ──────────────────────────
-        // Si la suscripción sigue ACTIVA en PayPal, el usuario pagó (o pagará)
-        // la renovación y simplemente se perdió/retrasó el webhook. Antes el
-        // cron lo bajaba a Free y BORRABA paypalSubscriptionId, con lo cual el
-        // webhook de renovación posterior ya no encontraba al usuario y este
-        // quedaba pagando sin recibir Pro. Ahora: extender el plan y no tocar
-        // la suscripción.
-        if (data.user?.paymentProvider === 'paypal' && paypalSubId) {
-          let subStatus = null;
-          try {
-            subStatus = await getPayPalSubscriptionStatus(paypalSubId);
-          } catch (e) {
-            console.error(`Error consultando suscripción PayPal ${paypalSubId}:`, e.message);
-          }
-
-          if (subStatus === 'ACTIVE') {
-            const isAnnual = data.user?.productId === 'pro_annual';
-            const newExpiry = Date.now() + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
-            await doc.ref.update({ 'user.proExpiresAt': newExpiry });
-            renewalRescueCount++;
-            console.log(`🔄 Suscripción PayPal activa, plan extendido para uid ${doc.id} (webhook de renovación perdido)`);
-            continue;
-          }
-
-          if (subStatus === null) {
-            // API de PayPal inaccesible: no degradar a ciegas — reintentar mañana
-            console.warn(`⏭ No se pudo verificar la suscripción PayPal de uid ${doc.id}; se reintentará en el próximo cron.`);
-            continue;
-          }
-          // CANCELLED / SUSPENDED / EXPIRED → proceder con el downgrade normal
-        }
-
-        // Bajar a plan Free
-        await doc.ref.update({
-          'user.plan': 'free',
-          'user.proSince': null,
-          'user.proExpiresAt': null,
-          'user.productId': null,
-          'user.paymentProvider': null,
-          'user.paypalSubscriptionId': null,
-        });
-        downgradeCount++;
-
-        // Enviar email de expiración
-        if (email && data.user?.emailNotifications !== false) {
-          try {
-            await transporter.sendMail({
-              from: `"NetLearn" <${process.env.GMAIL_USER}>`,
-              to: email,
-              subject: 'Tu suscripción Pro de NetLearn ha expirado',
-              html: buildExpirationHtml(name, exAt || now),
-              text: `Hola ${name},\n\nTu plan Pro expiró el ${new Date(exAt || now).toLocaleDateString('es-DO')}. Puedes renovar en netlearn.net`,
-            });
-            console.log(`📧 Email de expiración enviado a: ${email}`);
-          } catch (e) {
-            console.error(`Error enviando email de expiración a ${email}:`, e);
-          }
-        }
-      } catch (userErr) {
-        console.error(`Error procesando expiración de uid ${doc.id}:`, userErr);
-      }
-    }
-
-    // ── 2. Usuarios que expiran en los próximos 7 días ───────────────────
-    const soonSnap = await usersRef
-      .where('user.plan', '==', 'pro')
-      .where('user.proExpiresAt', '>', now)
-      .where('user.proExpiresAt', '<=', in7Days)
-      .get();
-
-    let warningCount = 0;
-    for (const doc of soonSnap.docs) {
-      const data = doc.data();
-      const email = data.user?.email;
-      const name = data.user?.name || 'usuario';
-      const exAt = data.user?.proExpiresAt;
-
-      // No repetir el aviso cada día: máximo uno cada 3 días por usuario
-      // (antes se enviaban hasta 7 correos seguidos durante la ventana).
-      const lastWarn = data.user?.lastExpiryWarningAt || 0;
-      if (now - lastWarn < 3 * 24 * 60 * 60 * 1000) continue;
-
-      if (email && data.user?.emailNotifications !== false) {
-        try {
-          await transporter.sendMail({
-            from: `"NetLearn" <${process.env.GMAIL_USER}>`,
-            to: email,
-            subject: `Tu suscripción Pro de NetLearn expira pronto`,
-            html: buildExpiryWarningHtml(name, exAt),
-            text: `Hola ${name},\n\nTu plan Pro expirará el ${new Date(exAt).toLocaleDateString('es-DO')}. Renueva en netlearn.net`,
-          });
-          await doc.ref.update({ 'user.lastExpiryWarningAt': now });
-          console.log(`📧 Aviso de expiración enviado a: ${email}`);
-          warningCount++;
-        } catch (e) {
-          console.error(`Error enviando aviso de expiración a ${email}:`, e);
-        }
-      }
-    }
-
-    console.log(`✅ checkExpiredSubscriptions: ${downgradeCount} bajados a Free, ${renewalRescueCount} renovaciones rescatadas, ${warningCount} avisos enviados.`);
-  }
-);
 
 // =============================================================================
 //  ⑮·bis sendDailyReminders

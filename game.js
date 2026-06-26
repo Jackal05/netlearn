@@ -4,8 +4,7 @@
  * Sistema de lecciones y ejercicios: iniciar lección, renderizar ejercicios,
  * comprobar respuestas, sistema de vidas y pantalla de completación.
  * Depende de: firebase-service.js (DB), ui.js (updateStatsDisplay, animateEnergyLoss,
- *             animateEnergyGain, renderLessonList), app.js (escapeHTML, showCustomAlert),
- *             store.js (showUpgradeModal)
+ *             animateEnergyGain, renderLessonList), app.js (escapeHTML, showCustomAlert)
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -35,12 +34,6 @@ let correctFirstTryCount = 0;
  * @param {number} [startPoints=0]  - Puntos acumulados de la sesión anterior
  */
 function startLesson(lesson, startIndex = 0, startPoints = 0) {
-    // Bloquear acceso a lecciones premium para usuarios free
-    if (lesson.requiresPro && !DB.isPro()) {
-        showUpgradeModal();
-        return;
-    }
-
     if (!DB.isPro() && DB.getLives() <= 0) {
         showCustomAlert('¡Sin vidas!', 'Espera a que se recarguen para seguir aprendiendo 💔', 'error');
         return;

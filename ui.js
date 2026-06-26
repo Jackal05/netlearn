@@ -116,12 +116,6 @@ function updateStatsDisplay() {
     const lessonsEl = document.getElementById('completed-lessons');
     if (lessonsEl) lessonsEl.textContent = completed;
 
-    const upgradeBtn = document.getElementById('upgrade-pro-btn');
-    const profileManageBtn = document.getElementById('profile-manage-pro-btn');
-
-    if (upgradeBtn) upgradeBtn.style.display = DB.isPro() ? 'none' : 'flex';
-    if (profileManageBtn) profileManageBtn.style.display = DB.isPro() ? 'flex' : 'none';
-
     const energyContainer = document.querySelector('.stat-energy');
     if (energyContainer) {
         if (stats.lives >= MAX_LIVES) {
@@ -320,9 +314,6 @@ function renderLessonList() {
         if (isCompleted) node.classList.add('completed');
         // BUG FIX: las lecciones placement-desbloqueadas NO tienen clase 'completed'
 
-        const isPremiumLocked = lesson.requiresPro && !DB.isPro();
-        if (isPremiumLocked) node.classList.add('premium-node');
-
         const moduleIcons = {
             1: 'fa-network-wired',
             2: 'fa-exchange-alt',
@@ -331,7 +322,7 @@ function renderLessonList() {
         };
 
         if (!isUnlocked) {
-            node.innerHTML = isPremiumLocked ? '<i class="fas fa-crown"></i>' : '<i class="fas fa-lock"></i>';
+            node.innerHTML = '<i class="fas fa-lock"></i>';
         } else if (isCompleted) {
             node.innerHTML = '<i class="fas fa-check-circle"></i>';
         } else {
@@ -348,19 +339,14 @@ function renderLessonList() {
         card.className = `lesson-card module-${moduleNumber}`;
         if (!isUnlocked) card.classList.add('locked');
         if (isCompleted) card.classList.add('completed');
-        if (isPremiumLocked) card.classList.add('premium-locked');
 
-        if (isUnlocked && !isPremiumLocked) {
+        if (isUnlocked) {
             card.onclick = () => startLesson(lesson);
-        } else if (isPremiumLocked) {
-            card.onclick = () => showUpgradeModal();
         }
 
         // Icono de estado en la tarjeta
         let statusIcon;
-        if (isPremiumLocked) {
-            statusIcon = '<span class="pro-badge-card"><i class="fas fa-crown"></i> PRO</span>';
-        } else if (!isUnlocked) {
+        if (!isUnlocked) {
             statusIcon = '<i class="fas fa-lock"></i>';
         } else if (isCompleted) {
             statusIcon = '<i class="fas fa-check-circle"></i>';
@@ -380,7 +366,6 @@ function renderLessonList() {
             </div>
             <div class="lesson-description">${lesson.description}</div>
             ${placementBadgeHTML}
-            ${isPremiumLocked ? '<div class="premium-overlay-text">Desbloquea con NetLearn Pro</div>' : ''}
         `;
 
         roadmapItem.appendChild(node);

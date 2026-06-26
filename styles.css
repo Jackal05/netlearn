@@ -5221,14 +5221,14 @@ h2,
 }
 
 .lb-header {
-    background: linear-gradient(135deg, rgba(4, 159, 217, 0.1), rgba(30, 58, 138, 0.1));
+    background: var(--surface-bg);
     padding: 30px 20px 20px;
     text-align: center;
     border-bottom: 1px solid var(--surface-border);
 }
 
 .dark-mode .lb-header {
-    background: linear-gradient(135deg, rgba(4, 159, 217, 0.05), rgba(30, 58, 138, 0.15));
+    background: var(--surface-bg);
 }
 
 .lb-icon-wrap {
@@ -5289,25 +5289,24 @@ h2,
 }
 
 .row-top1 {
-    background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), var(--surface-bg));
-    border-color: rgba(245, 158, 11, 0.4);
+    background: var(--surface-bg);
+    border-left: 3px solid #f59e0b;
 }
 
 .row-top2 {
-    /* Plata más brillante y azulado para que no parezca deshabilitado */
-    background: linear-gradient(90deg, rgba(148, 163, 184, 0.2), var(--surface-bg));
-    border-color: rgba(148, 163, 184, 0.5);
+    background: var(--surface-bg);
+    border-left: 3px solid #94a3b8;
 }
 
 .row-top3 {
-    /* Bronce más cálido y vibrante */
-    background: linear-gradient(90deg, rgba(217, 119, 6, 0.12), var(--surface-bg));
-    border-color: rgba(217, 119, 6, 0.4);
+    background: var(--surface-bg);
+    border-left: 3px solid #d97706;
 }
 
 .row-current-user {
-    border: 2px solid var(--primary-color);
-    background: rgba(4, 159, 217, 0.05);
+    border: 1px solid var(--primary-color);
+    border-left: 3px solid var(--primary-color);
+    background: var(--surface-bg);
 }
 
 /* ── Tu posición (fuera del top 20) ──────────────────────── */
@@ -5519,56 +5518,54 @@ h2,
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    border: none;
-    background: rgba(255,255,255,0.18);
-    color: #fff;
+    border: 1px solid var(--surface-border);
+    background: var(--card-bg);
+    color: var(--text-muted);
     font-size: 14px;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.2s;
+    transition: background 0.2s, color 0.2s;
 }
 
 .ach-close-btn:hover {
-    background: rgba(255,255,255,0.32);
+    background: var(--surface-border);
+    color: var(--text-primary);
 }
 
 /* ── Header con degradado dorado ───────────────────── */
 .ach-header {
-    background: linear-gradient(135deg, #d97706 0%, #f59e0b 45%, #fbbf24 100%);
+    background: var(--surface-bg);
     padding: 28px 24px 22px;
     text-align: center;
     position: relative;
+    border-bottom: 1px solid var(--surface-border);
 }
 
 .dark-mode .ach-header {
-    background: linear-gradient(135deg, #92400e 0%, #b45309 45%, #d97706 100%);
+    background: var(--surface-bg);
 }
 
 .ach-header-trophy {
     font-size: 38px;
     margin-bottom: 8px;
-    filter: drop-shadow(0 4px 12px rgba(0,0,0,0.25));
+    color: #f59e0b;
 }
 
 .ach-header-title {
     font-size: clamp(20px, 4vw, 26px);
     font-weight: 900;
-    color: #fff;
+    color: var(--heading-color);
     margin: 0 0 4px;
-    text-shadow: 0 2px 8px rgba(0,0,0,0.2);
 }
 
 .ach-header-title span {
-    color: #fff;
-    text-decoration: underline;
-    text-decoration-color: rgba(255,255,255,0.5);
-    text-underline-offset: 3px;
+    color: var(--primary-color);
 }
 
 .ach-header-sub {
-    color: rgba(255,255,255,0.82);
+    color: var(--text-muted);
     font-size: 13px;
     margin: 0 0 16px;
 }
@@ -5578,7 +5575,8 @@ h2,
     display: inline-flex;
     align-items: center;
     gap: 16px;
-    background: rgba(255,255,255,0.18);
+    background: var(--card-bg);
+    border: 1px solid var(--surface-border);
     border-radius: 14px;
     padding: 10px 20px;
     margin-bottom: 14px;
@@ -5594,18 +5592,17 @@ h2,
 .ach-stat-num {
     font-size: 22px;
     font-weight: 900;
-    color: #fff;
+    color: var(--heading-color);
     line-height: 1;
 }
 
 .ach-stat-num--alert {
-    color: #fff;
-    text-shadow: 0 0 12px rgba(255,255,255,0.8);
+    color: var(--primary-color);
 }
 
 .ach-stat-lbl {
     font-size: 10px;
-    color: rgba(255,255,255,0.75);
+    color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.6px;
     font-weight: 700;
@@ -5615,7 +5612,7 @@ h2,
 .ach-stat-sep {
     width: 1px;
     height: 32px;
-    background: rgba(255,255,255,0.3);
+    background: var(--surface-border);
 }
 
 /* ── Barra de progreso global ──────────────────────── */
@@ -5629,23 +5626,22 @@ h2,
 .ach-overall-bar {
     flex: 1;
     height: 8px;
-    background: rgba(255,255,255,0.25);
+    background: var(--surface-border);
     border-radius: 20px;
     overflow: hidden;
 }
 
 .ach-overall-fill {
     height: 100%;
-    background: #fff;
+    background: var(--primary-color);
     border-radius: 20px;
     transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 0 8px rgba(255,255,255,0.5);
 }
 
 .ach-overall-label {
     font-size: 11px;
     font-weight: 700;
-    color: rgba(255,255,255,0.85);
+    color: var(--text-muted);
     white-space: nowrap;
 }
 
@@ -5703,40 +5699,20 @@ h2,
 
 /* ── Claimable — glow + shimmer ────────────────────── */
 .ach-card--claimable {
-    border-color: rgba(0, 200, 255, 0.45);
-    background: linear-gradient(160deg, var(--surface-bg) 0%, rgba(0, 200, 255, 0.05) 100%);
-    box-shadow: 0 0 0 1px rgba(0, 200, 255, 0.15), 0 6px 20px rgba(0, 200, 255, 0.12);
-}
-
-.ach-card--claimable::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -120%;
-    width: 55%;
-    height: 100%;
-    background: linear-gradient(to right, transparent, rgba(0,200,255,0.08), transparent);
-    transform: skewX(-18deg);
-    animation: ach-shine 3.5s ease-in-out infinite;
-    pointer-events: none;
-}
-
-@keyframes ach-shine {
-    0%   { left: -120%; }
-    40%  { left: 160%;  }
-    100% { left: 160%;  }
+    border-color: var(--primary-color);
+    background: var(--surface-bg);
 }
 
 .ach-card--claimable:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 0 0 1px rgba(0,200,255,0.35), 0 10px 28px rgba(0,200,255,0.2);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px var(--card-shadow);
 }
 
 /* ── Claimed ───────────────────────────────────────── */
 .ach-card--claimed {
-    border-color: rgba(16,185,129,0.25);
-    background: linear-gradient(160deg, var(--surface-bg) 0%, rgba(16,185,129,0.04) 100%);
-    opacity: 0.75;
+    border-color: #10b981;
+    background: var(--surface-bg);
+    opacity: 0.7;
 }
 
 /* ── Icon wrapper ──────────────────────────────────── */
@@ -5757,7 +5733,7 @@ h2,
 }
 
 .ach-card--claimable:hover .ach-icon-wrap {
-    transform: scale(1.1) rotate(-5deg);
+    transform: scale(1.06);
 }
 
 /* ── Text ──────────────────────────────────────────── */
@@ -5794,14 +5770,14 @@ h2,
 
 .ach-progress-fill {
     height: 100%;
-    background: linear-gradient(90deg, #049FD9, #00D4E8);
+    background: var(--primary-color);
     border-radius: 20px;
     transition: width 0.5s ease;
     min-width: 4px;
 }
 
 .ach-progress-fill--done {
-    background: linear-gradient(90deg, #10b981, #34d399);
+    background: #10b981;
 }
 
 .ach-progress-label {
@@ -5893,33 +5869,24 @@ h2,
     align-items: center;
     gap: 5px;
     padding: 6px 12px;
-    background: linear-gradient(135deg, #00C8FF 0%, #0284c7 100%);
+    background: var(--primary-color);
     color: #fff;
     border: none;
     border-radius: 10px;
     font-size: 12px;
     font-weight: 800;
     cursor: pointer;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    box-shadow: 0 3px 12px rgba(0,200,255,0.38);
+    transition: background 0.2s ease, transform 0.1s ease;
     font-family: 'Nunito', sans-serif;
     white-space: nowrap;
-    animation: ach-pulse-btn 2.5s ease-in-out infinite;
-}
-
-@keyframes ach-pulse-btn {
-    0%, 100% { box-shadow: 0 3px 12px rgba(0,200,255,0.38); }
-    50%       { box-shadow: 0 5px 20px rgba(0,200,255,0.6);  }
 }
 
 .ach-btn-claim:hover {
-    transform: translateY(-2px) scale(1.04);
-    box-shadow: 0 6px 20px rgba(0,200,255,0.55);
-    animation: none;
+    background: #0284c7;
 }
 
 .ach-btn-claim:active {
-    transform: scale(0.96);
+    transform: scale(0.97);
 }
 
 /* ── Responsive: 1 columna en móvil ───────────────── */
@@ -5985,8 +5952,9 @@ h2,
     width: 88px;
     height: 88px;
     margin: 0 auto 18px;
-    background: linear-gradient(135deg, rgba(0, 200, 255, 0.12) 0%, rgba(2, 132, 199, 0.12) 100%);
-    border: 2px solid rgba(0, 200, 255, 0.32);
+    background: var(--ach-icon-bg, rgba(0, 200, 255, 0.1));
+    color: var(--ach-icon-color, #00C8FF);
+    border: 1.5px solid color-mix(in srgb, var(--ach-icon-color, #00C8FF) 30%, transparent);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -6026,7 +5994,7 @@ h2,
     align-items: center;
     gap: 8px;
     padding: 10px 28px;
-    background: linear-gradient(135deg, rgba(0, 200, 255, 0.12) 0%, rgba(2, 132, 199, 0.12) 100%);
+    background: rgba(0, 200, 255, 0.1);
     border: 1.5px solid rgba(0, 200, 255, 0.32);
     border-radius: 24px;
     font-size: 22px;
@@ -6037,20 +6005,18 @@ h2,
 }
 
 .ach-btn-confirm {
-    background: linear-gradient(135deg, #00C8FF 0%, #0284c7 100%) !important;
+    background: var(--primary-color) !important;
     border: none !important;
-    border-radius: 14px !important;
+    border-radius: 12px !important;
     padding: 12px 28px !important;
     font-size: 15px !important;
     font-weight: 800 !important;
     font-family: 'Nunito', sans-serif !important;
-    box-shadow: 0 6px 18px rgba(0, 200, 255, 0.4) !important;
-    transition: transform 0.2s, box-shadow 0.2s !important;
+    transition: background 0.2s !important;
 }
 
 .ach-btn-confirm:hover {
-    transform: translateY(-2px) !important;
-    box-shadow: 0 10px 26px rgba(0, 200, 255, 0.55) !important;
+    background: #0284c7 !important;
 }
 
 /* ── Responsive: Tablets (481px – 768px) ─────────────────────────────────── */

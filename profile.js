@@ -4,7 +4,7 @@
  * Vista de perfil del usuario: estadísticas, edición de nombre/email y
  * navegación entre vista de lecciones y perfil.
  * Depende de: firebase-service.js (DB), ui.js (updateStatsDisplay, updateUserInterface),
- *             app.js (showCustomAlert), store.js (showUpgradeModal)
+ *             app.js (showCustomAlert)
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -95,15 +95,13 @@ function updateProfileStats() {
     // Badge de plan
     const planBadge = document.getElementById('profile-plan-badge');
     if (planBadge) {
+        // Plan Pro retirado: NetLearn es 100% gratuito. Los usuarios Pro legacy
+        // (suscripción aún activa) conservan su distintivo y pueden gestionarla;
+        // para el resto no se muestra CTA de mejora.
         if (DB.isPro()) {
             planBadge.innerHTML = `<span class="plan-badge plan-badge-pro"><i class="fas fa-crown"></i> NetLearn Pro</span>`;
         } else {
-            planBadge.innerHTML = `<span class="plan-badge plan-badge-free">Plan Gratuito <a href="#" class="plan-upgrade-link"><i class="fas fa-arrow-right" style="font-size: 10px;"></i> Mejorar</a></span>`;
-            // Bind vía JS: el CSP sin 'unsafe-inline' bloquea los onclick inline
-            planBadge.querySelector('.plan-upgrade-link')?.addEventListener('click', (e) => {
-                e.preventDefault();
-                showUpgradeModal();
-            });
+            planBadge.innerHTML = '';
         }
     }
 }

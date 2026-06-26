@@ -23,8 +23,9 @@ const admin = require('firebase-admin');
 const { ALLOWED_ORIGINS, assertRateLimit } = require('./security');
 const { NODES_PER_LESSON, LESSON_META, MODULE_LESSONS } = require('./lessons-meta');
 
+const { FieldValue } = require('firebase-admin/firestore');
+
 const db = admin.firestore();
-const FieldValue = admin.firestore.FieldValue;
 
 // ── Definición de logros (debe coincidir con achievements.js del cliente) ──────
 function moduleComplete(completed, moduleNum) {

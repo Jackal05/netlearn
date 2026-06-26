@@ -1,6 +1,7 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onRequest } = require('firebase-functions/v2/https');
 const admin = require('firebase-admin');
+const { FieldValue } = require('firebase-admin/firestore');
 require('dotenv').config();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { Client, Environment, LogLevel, OrdersController } = require('@paypal/paypal-server-sdk');
@@ -43,16 +44,6 @@ const db = admin.firestore();
 
 // Precios y productos
 const PRODUCTS = {
-    'pro_monthly': {
-        name: 'NetLearn Pro (Mensual)',
-        price: 4.99,
-        type: 'subscription'
-    },
-    'pro_annual': {
-        name: 'NetLearn Pro (Anual)',
-        price: 39.99,
-        type: 'subscription'
-    },
     'nodes_250': {
         name: 'Paquete Básico - 250 Nodos',
         price: 0.99,
@@ -72,102 +63,6 @@ const PRODUCTS = {
         amount: 1500
     }
 };
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  Plan IDs de PayPal — se crean automáticamente en el primer uso
-// ═════════════════════════════════════════════════════════════════════════════
-
-/**
- * Crea (si no existen) el Product y los 2 Billing Plans de PayPal,
- * los guarda en Firestore `config/paypal` y los devuelve.
- * Idempotente: lecturas posteriores devuelven los IDs ya almacenados.
- */
-async function initPayPalPlans() {
-    const configRef = db.collection('config').doc('paypal');
-    const snap = await configRef.get();
-    if (snap.exists) {
-        const d = snap.data();
-        if (d.monthlyPlanId && d.annualPlanId) return d;
-    }
-
-    logger.info('Inicializando Plans de PayPal por primera vez');
-    const token = await getPayPalAccessToken();
-
-    // 1. Product
-    const productRes = await fetch('https://api-m.paypal.com/v1/catalogs/products', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            name: 'NetLearn Pro',
-            description: 'Acceso ilimitado a todos los cursos y contenido premium de NetLearn',
-            type: 'SERVICE',
-            category: 'EDUCATIONAL_AND_TEXTBOOKS',
-        }),
-    });
-    const productData = await productRes.json();
-    if (!productData.id) throw new Error(`PayPal product creation failed: ${JSON.stringify(productData)}`);
-    const paypalProductId = productData.id;
-
-    // 2. Plan Mensual
-    const monthlyRes = await fetch('https://api-m.paypal.com/v1/billing/plans', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            product_id: paypalProductId,
-            name: 'NetLearn Pro – Mensual',
-            status: 'ACTIVE',
-            billing_cycles: [{
-                frequency: { interval_unit: 'MONTH', interval_count: 1 },
-                tenure_type: 'REGULAR',
-                sequence: 1,
-                total_cycles: 0,
-                pricing_scheme: { fixed_price: { value: '4.99', currency_code: 'USD' } },
-            }],
-            payment_preferences: {
-                auto_bill_outstanding: true,
-                setup_fee_failure_action: 'CONTINUE',
-                payment_failure_threshold: 3,
-            },
-        }),
-    });
-    const monthlyData = await monthlyRes.json();
-    if (!monthlyData.id) throw new Error(`PayPal monthly plan creation failed: ${JSON.stringify(monthlyData)}`);
-
-    // 3. Plan Anual
-    const annualRes = await fetch('https://api-m.paypal.com/v1/billing/plans', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            product_id: paypalProductId,
-            name: 'NetLearn Pro – Anual',
-            status: 'ACTIVE',
-            billing_cycles: [{
-                frequency: { interval_unit: 'YEAR', interval_count: 1 },
-                tenure_type: 'REGULAR',
-                sequence: 1,
-                total_cycles: 0,
-                pricing_scheme: { fixed_price: { value: '39.99', currency_code: 'USD' } },
-            }],
-            payment_preferences: {
-                auto_bill_outstanding: true,
-                setup_fee_failure_action: 'CONTINUE',
-                payment_failure_threshold: 3,
-            },
-        }),
-    });
-    const annualData = await annualRes.json();
-    if (!annualData.id) throw new Error(`PayPal annual plan creation failed: ${JSON.stringify(annualData)}`);
-
-    const config = {
-        paypalProductId,
-        monthlyPlanId: monthlyData.id,
-        annualPlanId: annualData.id,
-        createdAt: Date.now(),
-    };
-    await configRef.set(config);
-    logger.info('Plans de PayPal creados y guardados', { paypalProductId: config.paypalProductId, monthlyPlanId: config.monthlyPlanId, annualPlanId: config.annualPlanId });
-    return config;
-}
 
 exports.createCheckoutSession = onCall({ region: 'us-central1', cors: ALLOWED_ORIGINS }, async (request) => {
     if (!request.auth) {
@@ -218,7 +113,7 @@ exports.createCheckoutSession = onCall({ region: 'us-central1', cors: ALLOWED_OR
                         quantity: 1,
                     },
                 ],
-                mode: 'payment', // Cambiar a 'subscription' si es necesario
+                mode: 'payment',
                 success_url: `${process.env.FRONTEND_URL}/?payment=success&type=${product.type}&session_id={CHECKOUT_SESSION_ID}`,
                 cancel_url: `${process.env.FRONTEND_URL}/?payment=cancel`,
                 metadata: {
@@ -232,63 +127,29 @@ exports.createCheckoutSession = onCall({ region: 'us-central1', cors: ALLOWED_OR
             return { url: session.url, sessionId: session.id };
 
         } else if (provider === 'paypal') {
-            if (product.type === 'subscription') {
-                // ── Suscripción recurrente vía PayPal Billing API ─────────────
-                const plans = await initPayPalPlans();
-                const planId = productId === 'pro_annual' ? plans.annualPlanId : plans.monthlyPlanId;
-                const ppToken = await getPayPalAccessToken();
-
-                const subRes = await fetch('https://api-m.paypal.com/v1/billing/subscriptions', {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${ppToken}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        plan_id: planId,
-                        custom_id: `${uid}|${productId}`,
-                        subscriber: { email_address: userEmail || '' },
-                        application_context: {
-                            return_url: `${process.env.FRONTEND_URL}/?payment=success&type=subscription`,
-                            cancel_url: `${process.env.FRONTEND_URL}/?payment=cancel`,
-                            user_action: 'SUBSCRIBE_NOW',
-                            payment_method: {
-                                payer_selected: 'PAYPAL',
-                                payee_preferred: 'IMMEDIATE_PAYMENT_REQUIRED',
-                            },
-                        },
-                    }),
-                });
-                const sub = await subRes.json();
-                if (!sub.id) throw new Error(`Error creando suscripción PayPal: ${JSON.stringify(sub)}`);
-
-                const approveLink = sub.links.find(l => l.rel === 'approve');
-                if (!approveLink) throw new Error('No se encontró el link de aprobación de PayPal');
-
-                return { url: approveLink.href, subscriptionId: sub.id };
-
-            } else {
-                // ── Pago único vía PayPal Orders API (paquetes de Nodos) ─────
-                const orderReq = {
-                    body: {
-                        intent: 'CAPTURE',
-                        purchaseUnits: [{
-                            amount: { currencyCode: 'USD', value: product.price.toString() },
-                            description: product.name,
-                            customId: JSON.stringify({
-                                uid, productId, type: product.type, amount: product.amount || 0,
-                            }),
-                        }],
-                        applicationContext: {
-                            returnUrl: `${process.env.FRONTEND_URL}/?payment=success&type=nodes`,
-                            cancelUrl: `${process.env.FRONTEND_URL}/?payment=cancel`,
-                            userAction: 'PAY_NOW',
-                        },
+            // ── Pago único vía PayPal Orders API (paquetes de Nodos) ─────
+            const orderReq = {
+                body: {
+                    intent: 'CAPTURE',
+                    purchaseUnits: [{
+                        amount: { currencyCode: 'USD', value: product.price.toString() },
+                        description: product.name,
+                        customId: JSON.stringify({
+                            uid, productId, type: product.type, amount: product.amount || 0,
+                        }),
+                    }],
+                    applicationContext: {
+                        returnUrl: `${process.env.FRONTEND_URL}/?payment=success&type=nodes`,
+                        cancelUrl: `${process.env.FRONTEND_URL}/?payment=cancel`,
+                        userAction: 'PAY_NOW',
                     },
-                };
-                const response = await ordersController.createOrder(orderReq);
-                const order = response.result;
-                const approveLink = order.links.find(link => link.rel === 'approve');
-                if (!approveLink) throw new Error('No se encontró el link de aprobación de PayPal');
-                return { url: approveLink.href, orderId: order.id };
-            }
+                },
+            };
+            const response = await ordersController.createOrder(orderReq);
+            const order = response.result;
+            const approveLink = order.links.find(link => link.rel === 'approve');
+            if (!approveLink) throw new Error('No se encontró el link de aprobación de PayPal');
+            return { url: approveLink.href, orderId: order.id };
         }
     } catch (error) {
         logger.error('Error al crear sesión de pago', { uid, productId, provider, error: error?.message });
@@ -325,38 +186,14 @@ exports.stripeWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
         try {
             const userRef = db.collection('users').doc(uid);
 
-            if (type === 'subscription') {
-                // Anti-replay: Stripe reintenta webhooks — sin esto, una re-entrega
-                // tardía reiniciaría proSince/proExpiresAt con la fecha del reintento.
-                const usedRef = db.collection('_usedPayments').doc(session.id);
-                const usedSnap = await usedRef.get();
-                if (usedSnap.exists) {
-                    logger.warn('Webhook Stripe (subscription) duplicado ignorado', { sessionId: session.id, uid });
-                } else {
-                    const productId = session.metadata.productId;
-                    const isAnnual = productId === 'pro_annual';
-                    const proSince = Date.now();
-                    const proExpiresAt = proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
-                    const batch = db.batch();
-                    batch.update(userRef, {
-                        'user.plan': 'pro',
-                        'user.proSince': proSince,
-                        'user.proExpiresAt': proExpiresAt,
-                        'user.productId': productId || 'pro_annual',
-                        'user.paymentProvider': 'stripe',
-                    });
-                    batch.set(usedRef, { uid, redeemedAt: Date.now(), type: 'subscription', source: 'stripe' });
-                    await batch.commit();
-                    logger.info('Plan Pro activado via Stripe', { uid, productId, proExpiresAt: new Date(proExpiresAt).toISOString() });
-                }
-            } else if (type === 'nodes') {
+            if (type === 'nodes') {
                 // Anti-replay: verificar que este session_id no haya sido procesado antes.
                 // Stripe puede reenviar webhooks por reintentos — sin esto se acreditarían nodos dobles.
                 const usedRef = db.collection('_usedPayments').doc(session.id);
                 const usedSnap = await usedRef.get();
                 if (!usedSnap.exists) {
                     const batch = db.batch();
-                    batch.update(userRef, { 'stats.nodes': admin.firestore.FieldValue.increment(amount) });
+                    batch.update(userRef, { 'stats.nodes': FieldValue.increment(amount) });
                     batch.set(usedRef, { uid, redeemedAt: Date.now(), type: 'nodes', source: 'stripe' });
                     await batch.commit();
                     logger.info('Nodos añadidos via Stripe', { uid, amount, sessionId: session.id });
@@ -508,7 +345,7 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                         if (meta.type === 'nodes' && meta.uid && Number.isFinite(amount) && amount > 0) {
                             const batch = db.batch();
                             batch.update(db.collection('users').doc(meta.uid), {
-                                'stats.nodes': admin.firestore.FieldValue.increment(amount),
+                                'stats.nodes': FieldValue.increment(amount),
                             });
                             batch.set(usedRef, { uid: meta.uid, redeemedAt: Date.now(), type: 'nodes', source: 'paypal' });
                             await batch.commit();
@@ -516,86 +353,6 @@ exports.paypalWebhook = onRequest({ region: 'us-central1' }, async (req, res) =>
                         }
                     }
                 }
-            }
-        }
-
-        // ── Suscripción activada (primer cobro aprobado) ──────────────────────
-        else if (event.event_type === 'BILLING.SUBSCRIPTION.ACTIVATED') {
-            const sub = event.resource;
-            const [uid, productId] = (sub.custom_id || '').split('|');
-            if (uid && productId) {
-                const isAnnual = productId === 'pro_annual';
-                const userRef = db.collection('users').doc(uid);
-                const userSnap = await userRef.get();
-                const currentExp = userSnap.exists ? (userSnap.data().user?.proExpiresAt || 0) : 0;
-                const proSince = Date.now();
-                // max(): si el evento llega duplicado o tarde (tras renovaciones),
-                // no retrocede una expiración ya extendida.
-                const proExpiresAt = Math.max(currentExp, proSince + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000);
-                await userRef.update({
-                    'user.plan': 'pro',
-                    'user.proSince': proSince,
-                    'user.proExpiresAt': proExpiresAt,
-                    'user.productId': productId,
-                    'user.paymentProvider': 'paypal',
-                    'user.paypalSubscriptionId': sub.id,
-                });
-                logger.info('Suscripción PayPal activada', { uid, productId, subscriptionId: sub.id, proExpiresAt: new Date(proExpiresAt).toISOString() });
-            }
-        }
-
-        // ── Renovación automática (ambos posibles eventos de PayPal) ──────────
-        else if (event.event_type === 'PAYMENT.SALE.COMPLETED' ||
-            event.event_type === 'BILLING.SUBSCRIPTION.PAYMENT.COMPLETED') {
-            // PAYMENT.SALE.COMPLETED usa billing_agreement_id
-            // BILLING.SUBSCRIPTION.PAYMENT.COMPLETED usa id dentro de billing_info
-            const subscriptionId =
-                event.resource.billing_agreement_id ||
-                event.resource.id ||
-                null;
-            if (subscriptionId) {
-                const snap = await db.collection('users')
-                    .where('user.paypalSubscriptionId', '==', subscriptionId)
-                    .limit(1)
-                    .get();
-                if (!snap.empty) {
-                    const userDoc = snap.docs[0];
-                    const productId = userDoc.data().user?.productId || 'pro_monthly';
-                    const isAnnual = productId === 'pro_annual';
-                    const cycleMs = (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000;
-                    const currentExp = userDoc.data().user?.proExpiresAt || 0;
-                    // max(actual, ahora + ciclo): idempotente ante webhooks duplicados
-                    // y corrige el doble crédito del primer cobro — antes ACTIVATED
-                    // daba 30 días y el primer PAYMENT.SALE.COMPLETED sumaba otros 30
-                    // (60 días por un solo pago mensual).
-                    const newExpiry = Math.max(currentExp, Date.now() + cycleMs);
-                    await userDoc.ref.update({
-                        'user.plan': 'pro',
-                        'user.proExpiresAt': newExpiry,
-                    });
-                    logger.info('Renovación PayPal procesada', { subscriptionId, newExpiry: new Date(newExpiry).toISOString() });
-                }
-            }
-        }
-
-        // ── Suscripción cancelada / suspendida por PayPal ─────────────────────
-        else if (event.event_type === 'BILLING.SUBSCRIPTION.CANCELLED' ||
-            event.event_type === 'BILLING.SUBSCRIPTION.SUSPENDED') {
-            const subscriptionId = event.resource.id;
-            const snap = await db.collection('users')
-                .where('user.paypalSubscriptionId', '==', subscriptionId)
-                .limit(1)
-                .get();
-            if (!snap.empty) {
-                await snap.docs[0].ref.update({
-                    'user.plan': 'free',
-                    'user.proSince': null,
-                    'user.proExpiresAt': null,
-                    'user.productId': null,
-                    'user.paymentProvider': null,
-                    'user.paypalSubscriptionId': null,
-                });
-                logger.info('Suscripción PayPal cancelada/suspendida', { eventType: event.event_type, subscriptionId });
             }
         }
 

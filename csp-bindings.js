@@ -116,23 +116,10 @@ document.addEventListener('DOMContentLoaded', () => {
     bindClick('btn-buy-freeze', () => buyStoreItem('streak_freeze', 200));
     bindClick('btn-buy-multiplier', () => buyStoreItem('xp_multiplier', 150));
 
-    // Plan Pro
-    const proBanner = document.getElementById('btn-store-pro-banner');
-    if (proBanner) proBanner.addEventListener('click', () => showUpgradeModal());
-
-    const proPlansBtn = document.getElementById('btn-view-pro-plans');
-    if (proPlansBtn) {
-        proPlansBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            showUpgradeModal();
-        });
-    }
-
     // ═══════════════════════════════════════════════════════════════════════
     //  PROFILE VIEW
     // ═══════════════════════════════════════════════════════════════════════
     bindClick('btn-edit-profile', () => editProfile());
-    bindClick('profile-manage-pro-btn', () => showManageProModal());
     bindClick('profile-sync-btn', () => forceSyncNow(true));
     bindClick('btn-reset-password-profile', () => resetPasswordLoggedIn());
 

@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**NetLearn** is a gamified networking-education SPA (Duolingo-style) deployed at [netlearn.net](https://netlearn.net). Stack: Vanilla JS frontend + Firebase (Auth, Firestore, Hosting) + 16 Cloud Functions (Node.js 22) + Stripe/PayPal payments.
+**NetLearn** is a gamified networking-education SPA (Duolingo-style) deployed at [netlearn.net](https://netlearn.net). Stack: Vanilla JS frontend + Firebase (Auth, Firestore, Hosting) + Cloud Functions (Node.js 22) + Stripe/PayPal para compra de **nodos** (moneda del juego).
+
+**Modelo: 100% gratuito.** Todo el contenido es libre; no hay plan Pro/suscripciones. La única monetización es la compra opcional de paquetes de nodos con dinero real. (El plan Pro existió antes y fue retirado — ver nota en *Cloud Functions*.)
 
 ## Commands
 
@@ -77,16 +79,17 @@ All functions are in `us-central1`, runtime Node.js 22. Auth triggers (`onUserCr
 
 Sensitive functions use **sliding-window rate limiting** via Firestore transactions on `_rateLimits/{key}`. Key patterns:
 
+> **NOTE (modelo gratuito):** El plan **Pro fue eliminado** — NetLearn es 100% gratuito. Se borraron `validatePlanUpgrade`, `redeemPromoCode`, `cancelSubscription`, `checkExpiredSubscriptions`, los planes de suscripción de PayPal (`initPayPalPlans`) y las ramas de suscripción de los webhooks. **Se conserva** la compra de paquetes de **nodos** con dinero real (Stripe/PayPal pago único). `isPro()` permanece en el código (devuelve `false` salvo usuarios Pro legacy con suscripción aún vigente).
+
 - **Username login** (`loginWithUsername`): username → UID lookup → server fetches email → verifies password against Firebase REST API (`identitytoolkit.googleapis.com`, requires `WEBAPP_API_KEY` env var) → creates Custom Token → client uses `signInWithCustomToken`. Email never exposed to client.
-- **Anti-replay payments** (`validatePlanUpgrade`): each `paymentIntentId` is written atomically to `_usedPayments` collection; duplicates are rejected.
+- **Anti-replay payments** (Stripe/PayPal webhooks, `type: 'nodes'`): cada `session.id`/`order.id` se escribe atómicamente en `_usedPayments`; los duplicados se rechazan.
 - **Server-side streak** (`syncStreak`): client cannot manipulate streak; server is source of truth. Consumes `inventory.streakFreezes` before resetting.
 - **Atomic username claim** (`claimUsername`): transaction that reserves in `usernames` collection, deletes old name, updates `user.name`, and deducts nodes (if past 1 free change) simultaneously.
-- **PayPal billing plans** (`payments.js`): plans are auto-created on first use and cached in Firestore `config/paypal`. Environment is `Production` (not sandbox).
-- **`checkExpiredSubscriptions`**: scheduled `every 24 hours` UTC — downgrades expired Pro users to Free and sends expiry/warning emails. Clears `paypalSubscriptionId` on downgrade (was a bug: `cancelSubscription` cleared it but this cron did not).
+- **Compra de nodos** (`createCheckoutSession` + webhooks, en `payments.js`): pago único Stripe (`mode: 'payment'`) o PayPal Orders API. El webhook acredita `stats.nodes` de forma idempotente. PayPal Environment es `Production` (not sandbox).
 
-**Rate limit keys pattern**: `login:{username}` (5/900s), `checkUsername:{username}` (20/60s), `checkEmail:{email}` (10/60s), `claimUsername:{uid}` (10/3600s), `redeemPromo:{uid}` (5/3600s), `pwdReset:{email}` (3/900s), `verifyEmail:{uid}` (3/600s), `leaderboard:{uid}` (15/60s), `syncStreak:{uid}` (30/600s), `planUpgrade:{uid}` (10/3600s). Unauthenticated endpoints also have per-IP keys (`loginIp:`, `checkEmailIp:`, `checkUsernameIp:`, `pwdResetIp:`) via `getClientIp(request)` to block enumeration/spraying across many values. `_rateLimits` docs carry an `expiresAt` **Timestamp** field — enable a Firestore TTL policy on that field (Console → TTL) so old entries self-delete.
+**Rate limit keys pattern**: `login:{username}` (5/900s), `checkUsername:{username}` (20/60s), `checkEmail:{email}` (10/60s), `claimUsername:{uid}` (10/3600s), `pwdReset:{email}` (3/900s), `verifyEmail:{uid}` (3/600s), `leaderboard:{uid}` (15/60s), `syncStreak:{uid}` (30/600s), `checkout:{uid}` (10/600s), más las CFs de economía (`completeLesson`, `claimAch`, `purchase`). Unauthenticated endpoints also have per-IP keys (`loginIp:`, `checkEmailIp:`, `checkUsernameIp:`, `pwdResetIp:`) via `getClientIp(request)` to block enumeration/spraying across many values. `_rateLimits` docs carry an `expiresAt` **Timestamp** field — enable a Firestore TTL policy on that field (Console → TTL) so old entries self-delete.
 
-**Anti-replay is transactional**: `validatePlanUpgrade` uses `tx.create()` on `_usedPayments` inside a transaction (a duplicate create aborts atomically — no get-then-write race). Stripe and PayPal webhooks mark `_usedPayments` for both nodes AND subscription events. PayPal renewals compute `newExpiry = max(currentExpiry, now + cycle)` so duplicate/late webhooks are idempotent and the first billing cycle isn't double-credited.
+**Anti-replay is transactional**: los webhooks de Stripe y PayPal usan `_usedPayments` (`tx.create()` / `get`-then-`set` con marca por `session.id`/`order.id`) para no acreditar nodos dos veces ante re-entregas del webhook.
 
 **claimUsername setup-claim**: the claim made right after registration (current name matches the email-derived auto name and `nameChanges === 0`) does NOT increment `nameChanges` — the user keeps their 1 free deliberate change.
 
