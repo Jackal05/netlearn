@@ -274,13 +274,14 @@ function renderLessonList() {
         // BUG FIX: placement-unlocked vs actually-completed son distintos
         const isPlacementUnlocked = DB.isLessonPlacementUnlocked ? DB.isLessonPlacementUnlocked(lesson.id) : false;
 
+        // La lección siguiente solo se desbloquea cuando la anterior se COMPLETÓ
+        // de verdad. (Antes bastaba con que la anterior estuviera placement-unlocked,
+        // lo que filtraba la primera lección del módulo siguiente —aún bloqueado—,
+        // p. ej. dejaba accesible el Módulo 4 al desbloquear el 3 por el placement.)
         const previousLesson = index > 0 ? lessons[index - 1] : null;
-        const isPreviousCompleted = previousLesson
-            ? (DB.isLessonCompleted(previousLesson.id) ||
-                (DB.isLessonPlacementUnlocked ? DB.isLessonPlacementUnlocked(previousLesson.id) : false))
-            : true;
+        const isPreviousCompleted = previousLesson ? DB.isLessonCompleted(previousLesson.id) : true;
 
-        // Una leccion esta disponible si es la primera, la anterior esta completada/desbloqueada,
+        // Una lección está disponible si es la primera, si la anterior está completada,
         // o si fue desbloqueada directamente por el placement test.
         const isUnlocked = index === 0 || isPreviousCompleted || isPlacementUnlocked;
 

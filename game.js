@@ -392,24 +392,37 @@ function checkAnswer() {
                     const canAfford = currentNodes >= RECHARGE_COST;
 
                     Swal.fire({
-                        title: '¡Te quedaste sin energía!',
                         html: `
-                            <p style="margin-bottom:16px;">Vuelve más tarde para recuperar energías 💔</p>
-                            <div style="background:#f1f5f9;border-radius:12px;padding:14px;margin-bottom:4px;">
-                                <div style="font-weight:700;margin-bottom:6px;">⚡ Recarga instantánea</div>
-                                <div style="font-size:13px;color:#64748b;">Restaura todas las energías</div>
-                                <div style="margin-top:8px;font-weight:800;letter-spacing:1px;">100 <span style="color:#00C8FF;">Nodos</span> → +5 ⚡</div>
-                                <div style="margin-top:4px;font-size:13px;color:${canAfford ? '#10b981' : '#ef4444'}">
-                                    Tu saldo: <b>${currentNodes} Nodos</b> ${canAfford ? '✔' : '(saldo insuficiente)'}
+                            <div class="nrg-modal">
+                                <div class="nrg-icon"><i class="fas fa-battery-empty"></i></div>
+                                <h2 class="nrg-title">¡Te quedaste sin energía!</h2>
+                                <p class="nrg-sub">Espera a que se recargue, o restáurala al instante con tus nodos.</p>
+                                <div class="nrg-card">
+                                    <div class="nrg-card-head"><i class="fas fa-bolt"></i> Recarga instantánea</div>
+                                    <div class="nrg-card-desc">Restaura tus 5 energías ahora mismo</div>
+                                    <div class="nrg-price">
+                                        <span class="nrg-cost">100 <span class="nrg-nodes">Nodos</span></span>
+                                        <i class="fas fa-arrow-right nrg-arrow"></i>
+                                        <span class="nrg-gain">+5 <i class="fas fa-bolt"></i></span>
+                                    </div>
+                                    <div class="nrg-balance ${canAfford ? 'ok' : 'no'}">
+                                        Tu saldo: <b>${currentNodes} Nodos</b>
+                                        ${canAfford ? '<i class="fas fa-circle-check"></i>' : '· saldo insuficiente'}
+                                    </div>
                                 </div>
                             </div>`,
-                        icon: 'error',
                         showDenyButton: canAfford,
                         confirmButtonText: 'Volver al inicio',
-                        confirmButtonColor: '#64748b',
-                        denyButtonText: '⚡ Recargar (100 Nodos)',
-                        denyButtonColor: '#00C8FF',
-                        allowOutsideClick: false
+                        denyButtonText: '<i class="fas fa-bolt"></i> Recargar (100 Nodos)',
+                        buttonsStyling: false,
+                        reverseButtons: true,
+                        allowOutsideClick: false,
+                        customClass: {
+                            popup: 'swal-themed nrg-popup',
+                            actions: 'nrg-actions',
+                            confirmButton: 'nrg-btn nrg-btn--ghost',
+                            denyButton: 'nrg-btn nrg-btn--primary'
+                        }
                     }).then(async (result) => {
                         if (result.isDenied) {
                             // ── Economía server-authoritative (H-1) ──────────────
@@ -418,7 +431,23 @@ function checkAnswer() {
                             const purchaseResult = await DB.purchaseStoreItemOnServer('life_recharge');
                             if (purchaseResult.success) {
                                 updateStatsDisplay();
-                                showCustomAlert('¡Energía recargada!', `⚡ Tienes 5 energías de nuevo.<br><span style="color:#00C8FF;">Te quedan <b>${purchaseResult.remaining} Nodos</b>.</span>`, 'success');
+                                Swal.fire({
+                                    html: `
+                                        <div class="nrg-modal">
+                                            <div class="nrg-icon nrg-icon--success"><i class="fas fa-battery-full"></i></div>
+                                            <h2 class="nrg-title">¡Energía recargada!</h2>
+                                            <p class="nrg-sub">Recuperaste tus <b>5 energías</b>. ¡A seguir aprendiendo!</p>
+                                            <div class="nrg-balance-pill"><i class="fas fa-gem"></i> Saldo: <b>${purchaseResult.remaining} Nodos</b></div>
+                                        </div>`,
+                                    buttonsStyling: false,
+                                    confirmButtonText: '¡Genial!',
+                                    allowOutsideClick: false,
+                                    customClass: {
+                                        popup: 'swal-themed nrg-popup',
+                                        actions: 'nrg-actions',
+                                        confirmButton: 'nrg-btn nrg-btn--success'
+                                    }
+                                });
                             } else {
                                 showCustomAlert('Error', purchaseResult.error || 'No se pudo recargar la energía.', 'error');
                             }
@@ -465,6 +494,13 @@ async function completeLesson() {
     document.getElementById('exercise-content').style.display = 'none';
     document.getElementById('completion-screen').classList.add('show');
 
+    // ── Modo práctica (repaso) ────────────────────────────────────────────
+    // Si la lección ya estaba completada, repetirla NO otorga recompensa (la CF
+    // es idempotente). Capturamos ese estado ANTES de la llamada para mostrar
+    // una pantalla de "repaso" honesta en lugar de una recompensa falsa.
+    const progressNow = (DB.data && DB.data.progress) ? DB.data.progress : { completedLessons: [] };
+    const wasAlreadyCompleted = (progressNow.completedLessons || []).includes(currentActiveLesson.id);
+
     // ── Economía server-authoritative (H-1) ──────────────────────────────
     // La recompensa se acredita en el servidor: completeLessonReward valida
     // el lessonId, acota los puntos al máximo de la lección, y escribe
@@ -476,6 +512,13 @@ async function completeLesson() {
     if (serverResult.success && !serverResult.alreadyCompleted) {
         currentLessonPoints = serverResult.pointsAwarded ?? currentLessonPoints;
     }
+
+    // Es repaso: si el servidor respondió, ÉL es la autoridad (alreadyCompleted);
+    // solo si la llamada falló (sin red) caemos al estado local capturado antes.
+    // Así un reintento con red que SÍ acredita muestra la recompensa, no "repaso".
+    const isPracticeReplay = serverResult.success
+        ? serverResult.alreadyCompleted === true
+        : wasAlreadyCompleted;
 
     // Marcar que el usuario completó una lección hoy y ocultar el banner in-app
     const uid = typeof auth !== 'undefined' && auth.currentUser ? auth.currentUser.uid : 'guest';
@@ -508,6 +551,33 @@ async function completeLesson() {
 
     const nodesEarnedDisplay = document.getElementById('lesson-nodes-earned');
     if (nodesEarnedDisplay) nodesEarnedDisplay.textContent = NODES_PER_LESSON;
+
+    // ── Pantalla según sea primera vez o repaso ────────────────────────────
+    const screen      = document.getElementById('completion-screen');
+    const titleEl     = screen ? screen.querySelector('.completion-title') : null;
+    const iconEl      = screen ? screen.querySelector('.completion-icon i') : null;
+    const pointsBlock = screen ? screen.querySelector('.completion-points') : null;
+    const nodesBlock  = screen ? screen.querySelector('.completion-nodes') : null;
+    const practiceNote = document.getElementById('completion-practice-note');
+
+    if (isPracticeReplay) {
+        if (screen) screen.classList.add('is-practice');
+        if (titleEl) titleEl.textContent = '¡Repaso completado!';
+        if (iconEl) iconEl.className = 'fas fa-brain';
+        if (pointsBlock) pointsBlock.style.display = 'none';
+        if (nodesBlock) nodesBlock.style.display = 'none';
+        if (practiceNote) {
+            practiceNote.textContent = 'Ya dominabas esta lección, así que no hay recompensa esta vez. Pero repasar afianza lo aprendido. 💪';
+            practiceNote.style.display = 'block';
+        }
+    } else {
+        if (screen) screen.classList.remove('is-practice');
+        if (titleEl) titleEl.textContent = '¡Lección completada!';
+        if (iconEl) iconEl.className = 'fas fa-trophy';
+        if (pointsBlock) pointsBlock.style.display = '';
+        if (nodesBlock) nodesBlock.style.display = '';
+        if (practiceNote) practiceNote.style.display = 'none';
+    }
 
     // Calcular estadísticas de la sesión
     const durationSeconds = Math.floor((Date.now() - lessonStartTime) / 1000);

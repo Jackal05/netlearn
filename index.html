@@ -397,10 +397,12 @@
                 </button>
                 <div class="srb-top-accent"></div>
                 <div class="srb-body">
-                    <div class="srb-flame">🔥</div>
-                    <div class="srb-streak-row">
-                        <span id="srb-streak-num" class="srb-streak-num">1</span>
-                        <span class="srb-streak-label">días de racha</span>
+                    <div class="srb-header">
+                        <div class="srb-flame">🔥</div>
+                        <div class="srb-streak-row">
+                            <span id="srb-streak-num" class="srb-streak-num">1</span>
+                            <span class="srb-streak-label">días de racha</span>
+                        </div>
                     </div>
                     <p id="streak-reminder-text" class="srb-text">¡No los pierdas hoy!</p>
                     <button class="srb-cta" id="btn-practice-now">
@@ -590,6 +592,8 @@
                         </div>
                         <div class="completion-nodes">+<span id="lesson-nodes-earned">50</span> <span
                                 class="completion-nodes-label">Nodos</span></div>
+
+                        <p id="completion-practice-note" class="completion-practice-note" style="display:none;"></p>
 
                         <div class="completion-stats"
                             style="display: flex; gap: 20px; justify-content: center; margin: 20px 0;">
@@ -814,6 +818,7 @@
     <script defer src="lessons.js"></script>
 
     <!-- ═══ Módulos de la aplicación (orden de dependencias) ══════════════ -->
+    <script defer src="notify.js"></script> <!-- sistema de notificaciones (toasts) -->
     <script defer src="ui.js"></script> <!-- updateStatsDisplay, renderLessonList, initTheme -->
     <script defer src="auth.js"></script> <!-- login, register, Google auth, session -->
     <script defer src="placement.js"></script> <!-- placement test -->

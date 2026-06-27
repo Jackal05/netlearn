@@ -33,26 +33,30 @@ function escapeHTML(str) {
 }
 
 /**
- * Muestra una alerta personalizada con diseño moderno y consistente.
- * Usada por: auth.js, game.js, store.js, profile.js
+ * Muestra una notificación emergente (toast) con diseño consistente.
+ * Usada por: auth.js, game.js, store.js, profile.js, etc.
+ *
+ * Delega en el sistema de notificaciones (notify.js, sobre el modo toast de
+ * SweetAlert2). Se mantiene la firma original para no tocar los call sites.
+ * Si notify.js no cargó, cae a un modal SweetAlert2 (y este a su vez tiene su
+ * propio fallback de DOM si SweetAlert2 tampoco está disponible).
  * @param {string} title
  * @param {string} text
  * @param {'success'|'error'|'warning'|'info'} type
  */
 function showCustomAlert(title, text, type = 'info') {
-    const icons = {
-        success: 'fa-check',
-        error: 'fa-exclamation-triangle',
-        warning: 'fa-exclamation',
-        info: 'fa-info'
-    };
-    const colors = {
-        success: '#10b981',
-        error: '#ef4444',
-        warning: '#f59e0b',
-        info: '#049FD9'
-    };
+    if (window.notify && typeof window.notify.show === 'function') {
+        return window.notify.show(type, title, text);
+    }
 
+    // ── Fallback: notify.js no disponible ──────────────────────────────────────
+    if (typeof Swal === 'undefined') {
+        alert(`${title}\n\n${String(text || '').replace(/<[^>]*>/g, '')}`);
+        return Promise.resolve({ dismissed: true });
+    }
+
+    const icons = { success: 'fa-check', error: 'fa-exclamation-triangle', warning: 'fa-exclamation', info: 'fa-info' };
+    const colors = { success: '#10b981', error: '#ef4444', warning: '#f59e0b', info: '#049FD9' };
     const iconClass = icons[type] || icons.info;
     const btnColor = colors[type] || colors.info;
 

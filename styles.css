@@ -1638,6 +1638,23 @@ h2 {
     letter-spacing: -0.5px;
 }
 
+/* Modo práctica (repaso de una lección ya completada) */
+.completion-screen.is-practice .completion-icon {
+    color: var(--primary-color);
+}
+
+.completion-practice-note {
+    max-width: 340px;
+    margin: 14px auto 4px;
+    padding: 14px 16px;
+    background: var(--surface-bg);
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--text-muted);
+}
+
 .input-answer {
     width: 100%;
     padding: 15px;
@@ -6433,43 +6450,32 @@ h2,
     bottom: 28px;
     right: 28px;
     z-index: 1500;
-    width: 272px;
+    width: 280px;
     background: var(--card-bg);
-    border-radius: 20px;
-    border: 1px solid rgba(249,115,22,0.25);
-    box-shadow:
-        0 8px 32px rgba(0,0,0,0.18),
-        0 0 0 1px rgba(249,115,22,0.08),
-        0 0 40px rgba(249,115,22,0.10);
+    border-radius: 14px;
+    border: 1px solid var(--surface-border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
     overflow: hidden;
-    animation: srb-slide-up 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation: srb-slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .srb-card.urgent {
-    border-color: rgba(239,68,68,0.5);
-    box-shadow:
-        0 8px 32px rgba(0,0,0,0.22),
-        0 0 40px rgba(239,68,68,0.18);
-    animation: srb-slide-up 0.45s cubic-bezier(0.34,1.56,0.64,1), srb-urgent-pulse 2.5s ease-in-out 0.5s infinite;
+    border-color: rgba(239, 68, 68, 0.45);
 }
 
 @keyframes srb-slide-up {
-    from { opacity: 0; transform: translateY(40px) scale(0.95); }
-    to   { opacity: 1; transform: translateY(0)   scale(1);    }
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0);    }
 }
 
-@keyframes srb-urgent-pulse {
-    0%, 100% { box-shadow: 0 8px 32px rgba(0,0,0,0.22), 0 0 40px rgba(239,68,68,0.18); }
-    50%       { box-shadow: 0 8px 32px rgba(0,0,0,0.22), 0 0 56px rgba(239,68,68,0.38); }
-}
-
+/* Acento superior sólido (ámbar normal, rojo en urgente) */
 .srb-top-accent {
     height: 4px;
-    background: linear-gradient(90deg, #f59e0b 0%, #f97316 50%, #ef4444 100%);
+    background: #f97316;
 }
 
 .srb-card.urgent .srb-top-accent {
-    background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+    background: #ef4444;
 }
 
 .srb-close {
@@ -6487,59 +6493,65 @@ h2,
     cursor: pointer;
     color: var(--text-muted);
     font-size: 0.7rem;
-    transition: all 0.2s;
+    transition: color 0.15s, background 0.15s;
     z-index: 1;
 }
 .srb-close:hover {
     color: var(--text-color);
     background: var(--input-bg);
-    transform: scale(1.1);
 }
 
 .srb-body {
     padding: 18px 20px 20px;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    align-items: stretch;
+    gap: 10px;
+}
+
+/* Encabezado: llama en badge + número de racha en fila */
+.srb-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
 .srb-flame {
-    font-size: 2.2rem;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(249, 115, 22, 0.12);
+    font-size: 1.5rem;
     line-height: 1;
-    margin-bottom: 4px;
-    animation: srb-flame-bob 1.6s ease-in-out infinite alternate;
 }
 
-@keyframes srb-flame-bob {
-    from { transform: scale(1)    rotate(-3deg); }
-    to   { transform: scale(1.08) rotate(3deg);  }
+.srb-card.urgent .srb-flame {
+    background: rgba(239, 68, 68, 0.12);
 }
 
 .srb-streak-row {
     display: flex;
-    align-items: baseline;
-    gap: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.1;
 }
 
 .srb-streak-num {
-    font-size: 2.4rem;
+    font-size: 1.9rem;
     font-weight: 900;
-    line-height: 1;
-    background: linear-gradient(135deg, #f59e0b, #f97316);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: #f97316;
 }
 
 .srb-card.urgent .srb-streak-num {
-    background: linear-gradient(135deg, #f97316, #ef4444);
-    -webkit-background-clip: text;
-    background-clip: text;
+    color: #ef4444;
 }
 
 .srb-streak-label {
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     font-weight: 700;
     color: var(--text-muted);
     text-transform: lowercase;
@@ -6547,34 +6559,37 @@ h2,
 }
 
 .srb-text {
-    margin: 2px 0 10px;
+    margin: 0 0 2px;
     font-size: 0.82rem;
     color: var(--text-muted);
-    line-height: 1.45;
+    line-height: 1.5;
 }
 
 .srb-cta {
     width: 100%;
-    background: linear-gradient(135deg, #f97316 0%, #ef4444 100%);
+    background: #f97316;
     color: #fff;
     border: none;
-    border-radius: 12px;
+    border-radius: 10px;
     padding: 11px 0;
     font-size: 0.85rem;
     font-weight: 800;
     cursor: pointer;
     letter-spacing: 0.3px;
-    transition: opacity 0.2s, transform 0.15s;
+    transition: background 0.15s, transform 0.15s;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
 }
-.srb-cta:hover  { opacity: 0.9; transform: translateY(-1px); }
+.srb-cta:hover  { background: #ea580c; transform: translateY(-1px); }
 .srb-cta:active { transform: translateY(0); }
 
 .srb-card.urgent .srb-cta {
-    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    background: #ef4444;
+}
+.srb-card.urgent .srb-cta:hover {
+    background: #dc2626;
 }
 
 /* Responsive: en móvil se pega al fondo centrado */
@@ -7032,4 +7047,277 @@ h2,
     .pm-right { width: 100%; padding: 28px 24px 32px; }
     .pm-title { font-size: 1.5rem; }
     .pm-popup { width: 96vw !important; }
+}
+
+/* ============================================================
+   NOTIFICACIONES EMERGENTES (TOASTS) — notify.js sobre SweetAlert2
+   Diseño plano con acento lateral por tipo; tema claro/oscuro vía variables.
+   ============================================================ */
+
+.swal2-popup.nl-toast {
+    width: auto;
+    max-width: 360px;
+    min-width: 280px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--card-bg);
+    color: var(--text-color);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    border: 1px solid var(--surface-border);
+    border-left: 4px solid var(--primary-color);
+}
+
+.swal2-popup.nl-toast--success { border-left-color: #22c55e; }
+.swal2-popup.nl-toast--error   { border-left-color: #ef4444; }
+.swal2-popup.nl-toast--warning { border-left-color: #f59e0b; }
+.swal2-popup.nl-toast--info    { border-left-color: var(--primary-color); }
+
+.nl-toast .nl-toast-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    text-align: left;
+}
+
+.nl-toast-icon {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 15px;
+}
+
+.nl-toast-icon.success { background: rgba(34, 197, 94, 0.14);  color: #16a34a; }
+.nl-toast-icon.error   { background: rgba(239, 68, 68, 0.14);  color: #dc2626; }
+.nl-toast-icon.warning { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+.nl-toast-icon.info    { background: rgba(4, 159, 217, 0.14);  color: var(--primary-color); }
+
+.nl-toast-content {
+    flex: 1;
+    min-width: 0;
+    padding-top: 3px;
+}
+
+.nl-toast-title {
+    font-weight: 700;
+    font-size: 14.5px;
+    color: var(--heading-color);
+    line-height: 1.3;
+    margin-bottom: 2px;
+}
+
+.nl-toast-text {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    line-height: 1.5;
+    word-wrap: break-word;
+}
+
+/* Barra de progreso del temporizador, coloreada por tipo */
+.swal2-timer-progress-bar.nl-toast-progress--success { background: #22c55e; }
+.swal2-timer-progress-bar.nl-toast-progress--error   { background: #ef4444; }
+.swal2-timer-progress-bar.nl-toast-progress--warning { background: #f59e0b; }
+.swal2-timer-progress-bar.nl-toast-progress--info    { background: var(--primary-color); }
+
+/* Botón de cerrar */
+.nl-toast .nl-toast-close {
+    color: var(--text-muted);
+    font-size: 24px;
+    align-self: flex-start;
+}
+.nl-toast .nl-toast-close:hover { color: var(--heading-color); }
+
+/* ── Fallback de DOM puro (si SweetAlert2 no cargó) ── */
+.nl-fallback-host {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 340px;
+}
+
+.nl-toast-fallback {
+    background: var(--card-bg, #fff);
+    color: var(--text-color, #1f2937);
+    border: 1px solid var(--surface-border, #e2e8f0);
+    border-left: 4px solid var(--primary-color, #049FD9);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    opacity: 1;
+    transition: opacity 0.3s ease;
+}
+.nl-toast-fallback.out     { opacity: 0; }
+.nl-toast-fallback.success { border-left-color: #22c55e; }
+.nl-toast-fallback.error   { border-left-color: #ef4444; }
+.nl-toast-fallback.warning { border-left-color: #f59e0b; }
+.nl-toast-fallback.info    { border-left-color: var(--primary-color, #049FD9); }
+
+@media (max-width: 640px) {
+    .swal2-popup.nl-toast { max-width: 92vw; min-width: 0; }
+}
+
+/* ============================================================
+   MODAL "SIN ENERGÍA" (recarga de vidas) — game.js
+   ============================================================ */
+
+.swal2-popup.nrg-popup {
+    border-radius: 18px;
+    padding: 28px 26px 24px;
+    max-width: 420px;
+}
+
+.nrg-modal { text-align: center; }
+
+.nrg-icon {
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(245, 158, 11, 0.14);
+    color: #f59e0b;
+    font-size: 30px;
+}
+
+/* Variante de éxito (recarga completada) */
+.nrg-icon--success {
+    background: rgba(34, 197, 94, 0.14);
+    color: #22c55e;
+}
+
+.nrg-title {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--heading-color);
+    margin: 0 0 8px;
+}
+
+.nrg-sub {
+    font-size: 14.5px;
+    color: var(--text-muted);
+    line-height: 1.55;
+    margin: 0 auto 20px;
+    max-width: 320px;
+}
+
+.nrg-card {
+    background: var(--surface-bg);
+    border: 1px solid var(--surface-border);
+    border-radius: 14px;
+    padding: 16px 18px;
+}
+
+.nrg-card-head {
+    font-weight: 800;
+    font-size: 15px;
+    color: var(--heading-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.nrg-card-head i { color: #f59e0b; }
+
+.nrg-card-desc {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.nrg-price {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--heading-color);
+}
+.nrg-nodes { color: #00C8FF; }
+.nrg-gain i { color: #f59e0b; }
+.nrg-arrow { color: var(--text-muted); font-size: 13px; }
+
+.nrg-balance {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--surface-border);
+    font-size: 13px;
+    font-weight: 600;
+}
+.nrg-balance i { margin-left: 4px; }
+.nrg-balance.ok { color: #10b981; }
+.nrg-balance.no { color: #ef4444; }
+
+/* Botones */
+.nrg-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 22px !important;
+    width: 100%;
+}
+
+.nrg-btn {
+    flex: 1;
+    border: none;
+    border-radius: 12px;
+    padding: 13px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.15s, border-color 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.nrg-btn--primary {
+    background: #00C8FF;
+    color: #00283a;
+}
+.nrg-btn--primary:hover { background: #00b4e6; transform: translateY(-1px); }
+
+.nrg-btn--ghost {
+    background: var(--surface-bg);
+    color: var(--text-color);
+    border: 1px solid var(--surface-border);
+}
+.nrg-btn--ghost:hover { background: var(--input-bg); }
+
+.nrg-btn--success {
+    background: #22c55e;
+    color: #fff;
+    min-width: 180px;
+}
+.nrg-btn--success:hover { background: #16a34a; transform: translateY(-1px); }
+
+/* Pill de saldo (modal de éxito) */
+.nrg-balance-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 9px 16px;
+    border-radius: 30px;
+    background: var(--surface-bg);
+    border: 1px solid var(--surface-border);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-color);
+}
+.nrg-balance-pill i { color: #00C8FF; }
+
+@media (max-width: 480px) {
+    .nrg-actions { flex-direction: column-reverse; }
 }
