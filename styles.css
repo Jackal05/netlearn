@@ -3406,6 +3406,66 @@ h2 {
     align-items: center;
 }
 
+/* ── Lista de ajustes del perfil (filas uniformes y simétricas) ───────────── */
+.profile-settings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto 1.25rem;
+}
+
+.profile-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 16px;
+    background: var(--surface-bg);
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+    font-family: inherit;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s;
+}
+.profile-row:hover { border-color: var(--primary-color); }
+
+.profile-row-label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-color);
+}
+.profile-row-label i {
+    color: var(--primary-color);
+    width: 18px;
+    text-align: center;
+}
+
+.profile-row--action { cursor: pointer; }
+.profile-row-arrow { color: var(--text-muted); font-size: 0.8rem; }
+
+/* Botón redondo de cambio de tema (el JS le aplica el tinte morado/ámbar) */
+.theme-switch {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--card-bg);
+    border: 1px solid var(--surface-border);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s;
+}
+.theme-switch:hover { transform: scale(1.05); }
+
 .btn-manage-pro {
     font-size: 0.875rem;
     padding: 0.625rem 1.25rem;
@@ -3457,7 +3517,13 @@ h2 {
     display: flex;
     justify-content: center;
     gap: 0.75rem;
-    flex-wrap: wrap;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+}
+.profile-actions .button {
+    flex: 1;
+    justify-content: center;
 }
 
 /* ── Footer (reemplaza inline styles) ────────────────────────── */
@@ -3806,40 +3872,66 @@ h2 {
 
 .store-item.popular {
     border-color: #f59e0b;
+    overflow: visible; /* permitir que el badge sobresalga del borde superior */
+}
+
+/* Paquetes de nodos: bajamos la grid para separarla del subtítulo y dejar
+   sitio al badge "Recomendado" que sobresale por arriba. */
+.store-grid--packages {
+    margin-top: 24px;
+}
+
+/* padding-top uniforme en los 3 paquetes para que el badge tenga aire y los
+   iconos queden alineados entre sí. */
+.store-grid--packages .store-item {
+    padding-top: 30px;
 }
 
 .store-item.popular::before {
-    content: 'MÁS POPULAR';
+    content: '★ Recomendado';
     position: absolute;
-    top: 12px;
-    right: -30px;
+    top: -12px;
+    left: 50%;
+    transform: translateX(-50%);
     background: #f59e0b;
-    color: white;
-    font-size: 10px;
+    color: #fff;
+    font-size: 10.5px;
     font-weight: 800;
-    padding: 4px 30px;
-    transform: rotate(45deg);
-    letter-spacing: 1px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    padding: 5px 16px;
+    border-radius: 30px;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.40);
+    z-index: 2;
 }
 
 .store-item-icon {
     width: 60px;
     height: 60px;
-    margin: 0 auto 15px;
+    margin: 0 auto 18px;
+    display: block;
+    object-fit: contain;
+}
+
+/* Imagen del nodo (reemplaza los SVG): nítida y bien alineada */
+.nodo-img {
+    object-fit: contain;
+    vertical-align: middle;
 }
 
 .store-item-title {
     font-size: 18px;
     font-weight: 800;
     color: var(--heading-color);
-    margin-bottom: 5px;
+    margin-bottom: 10px;
 }
 
 .store-item-amount {
     font-size: 24px;
     font-weight: 900;
     color: #00D4E8;
-    margin-bottom: 15px;
+    margin-bottom: 20px;
 }
 
 .store-item-btn {

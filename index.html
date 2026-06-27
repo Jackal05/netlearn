@@ -451,19 +451,8 @@
 
                     <div class="stat stat-nodes" role="status" aria-label="Nodos disponibles">
                         <div class="duo-stat-icon-container stat-icon">
-                            <svg class="duo-stat-svg" viewBox="0 0 100 100" aria-hidden="true" width="32" height="32">
-                                <!-- Base violeta oscuro (sombra 3D) -->
-                                <polygon points="50,95 85,75 85,35 50,15 15,35 15,75" fill="#2D0060"></polygon>
-                                <!-- Cara frontal cian neón -->
-                                <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                                <!-- Circuitos azul marino oscuro -->
-                                <circle cx="50" cy="50" r="6" fill="#0D1B2A"></circle>
-                                <circle cx="30" cy="40" r="4" fill="#0D1B2A"></circle>
-                                <circle cx="70" cy="40" r="4" fill="#0D1B2A"></circle>
-                                <circle cx="50" cy="75" r="4" fill="#0D1B2A"></circle>
-                                <path d="M30 40 L50 50 L70 40 M50 50 L50 75" stroke="#0D1B2A" stroke-width="3"
-                                    fill="none"></path>
-                            </svg>
+                            <img class="duo-stat-svg nodo-img" src="nodo-icon-sm.png" width="32" height="32"
+                                alt="Nodos" aria-hidden="true">
                         </div>
                         <div class="stat-content">
                             <div class="stat-value" id="nodes-display" aria-live="polite">500</div>
@@ -623,15 +612,8 @@
                             <i class="fas fa-arrow-left"></i> Volver
                         </button>
                         <div class="store-view-balance">
-                            <svg viewBox="0 0 100 100" aria-hidden="true" width="26" height="26">
-                                <polygon points="50,95 85,75 85,35 50,15 15,35 15,75" fill="#2D0060"></polygon>
-                                <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                                <circle cx="50" cy="50" r="6" fill="#0D1B2A"></circle>
-                                <circle cx="30" cy="40" r="4" fill="#0D1B2A"></circle>
-                                <circle cx="70" cy="40" r="4" fill="#0D1B2A"></circle>
-                                <circle cx="50" cy="75" r="4" fill="#0D1B2A"></circle>
-                                <path d="M30 40 L50 50 L70 40 M50 50 L50 75" stroke="#0D1B2A" stroke-width="3" fill="none"></path>
-                            </svg>
+                            <img class="nodo-img" src="nodo-icon-sm.png" width="26" height="26" alt="Nodos"
+                                aria-hidden="true">
                             <span class="store-view-balance-label">Tu saldo:</span>
                             <span class="store-view-balance-amount" id="store-balance-display">0</span>
                             <span class="store-view-balance-label">Nodos</span>
@@ -642,35 +624,23 @@
                     <div class="store-section">
                         <div class="store-header">
                             <h2>Tienda de <span style="color: #00D4E8;">Nodos</span></h2>
-                            <p>Adquiere nodos para desbloquear lecciones y personalizar tu experiencia.</p>
+                            <p>Usa tus nodos para recargar energía, proteger tu racha y potenciar tu aprendizaje.</p>
                         </div>
-                        <div class="store-grid">
+                        <div class="store-grid store-grid--packages">
                             <div class="store-item">
-                                <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
-                                    <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                                    <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
-                                </svg>
+                                <img class="store-item-icon" src="nodo-icon.png" alt="Nodos" aria-hidden="true">
                                 <div class="store-item-title">Paquete Básico</div>
                                 <div class="store-item-amount">250 Nodos</div>
                                 <button class="store-item-btn" id="btn-buy-250">$0.99 USD</button>
                             </div>
                             <div class="store-item popular">
-                                <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
-                                    <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                                    <polygon points="50,80 75,65 75,35 50,20 25,35 25,65" fill="#2D0060"></polygon>
-                                    <circle cx="50" cy="50" r="15" fill="#00D4E8"></circle>
-                                </svg>
+                                <img class="store-item-icon" src="nodo-icon.png" alt="Nodos" aria-hidden="true">
                                 <div class="store-item-title">Paquete Avanzado</div>
                                 <div class="store-item-amount">800 Nodos</div>
                                 <button class="store-item-btn" id="btn-buy-800">$2.99 USD</button>
                             </div>
                             <div class="store-item">
-                                <svg class="store-item-icon" viewBox="0 0 100 100" aria-hidden="true">
-                                    <polygon points="50,90 85,70 85,30 50,10 15,30 15,70" fill="#00D4E8"></polygon>
-                                    <polygon points="50,85 80,68 80,32 50,15 20,32 20,68" fill="#2D0060"></polygon>
-                                    <polygon points="50,75 70,60 70,40 50,25 30,40 30,60" fill="#00D4E8"></polygon>
-                                    <circle cx="50" cy="50" r="10" fill="#0D1B2A"></circle>
-                                </svg>
+                                <img class="store-item-icon" src="nodo-icon.png" alt="Nodos" aria-hidden="true">
                                 <div class="store-item-title">Paquete Experto</div>
                                 <div class="store-item-amount">1,500 Nodos</div>
                                 <button class="store-item-btn" id="btn-buy-1500">$4.99 USD</button>
@@ -758,24 +728,19 @@
                         </div>
                     </div>
 
-                    <div class="profile-settings-actions">
-                        <!-- Theme Toggle moved from header -->
-                        <button id="theme-toggle" class="btn-ghost btn-theme-toggle"
-                            title="Modo Claro / Oscuro">
-                            <i class="fas fa-moon"></i>
-                        </button>
+                    <div class="profile-settings-list">
+                        <!-- Tema (claro / oscuro) -->
+                        <div class="profile-row">
+                            <span class="profile-row-label"><i class="fas fa-moon"></i> Tema de la app</span>
+                            <button id="theme-toggle" class="theme-switch" title="Modo Claro / Oscuro"
+                                aria-label="Cambiar tema">
+                                <i class="fas fa-moon"></i>
+                            </button>
+                        </div>
 
-                        <button id="profile-sync-btn" class="button secondary btn-sync"
-                            style="display: none;">
-                            <i class="fas fa-sync-alt"></i> Sincronizar progreso
-                        </button>
-                        <button class="button secondary btn-reset-password" id="btn-reset-password-profile">
-                            <i class="fas fa-key"></i> Restablecer Contraseña
-                        </button>
-
-                        <!-- Toggle de notificaciones por email -->
-                        <label class="notif-toggle-row" title="Recordatorios diarios por correo para no perder tu racha">
-                            <span class="notif-toggle-label">
+                        <!-- Recordatorios por email -->
+                        <label class="profile-row" title="Recordatorios diarios por correo para no perder tu racha">
+                            <span class="profile-row-label">
                                 <i class="fas fa-envelope"></i> Recordatorios por email
                             </span>
                             <span class="notif-toggle-wrap">
@@ -783,6 +748,19 @@
                                 <span class="notif-toggle-slider"></span>
                             </span>
                         </label>
+
+                        <!-- Restablecer contraseña -->
+                        <button class="profile-row profile-row--action" id="btn-reset-password-profile">
+                            <span class="profile-row-label"><i class="fas fa-key"></i> Restablecer contraseña</span>
+                            <i class="fas fa-chevron-right profile-row-arrow"></i>
+                        </button>
+
+                        <!-- Sincronizar progreso (oculto por defecto) -->
+                        <button class="profile-row profile-row--action" id="profile-sync-btn"
+                            style="display: none;">
+                            <span class="profile-row-label"><i class="fas fa-sync-alt"></i> Sincronizar progreso</span>
+                            <i class="fas fa-chevron-right profile-row-arrow"></i>
+                        </button>
                     </div>
 
                     <div class="profile-actions">

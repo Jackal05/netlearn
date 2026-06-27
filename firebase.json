@@ -36,7 +36,10 @@
       ".vscode",
       ".vscode/**",
       ".firebase",
-      ".firebase/**"
+      ".firebase/**",
+      "scripts",
+      "scripts/**",
+      "nodos-netlearn.png"
     ],
     "rewrites": [
       {
