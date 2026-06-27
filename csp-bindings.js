@@ -96,6 +96,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     bindClick('store-btn', () => showStoreModal());
 
+    // Contador de energía: si está a 0 ofrece recargar; si no, informa el estado.
+    bindClick('btn-header-energy', () => {
+        if (typeof DB === 'undefined') return;
+        if (!DB.isPro() && DB.getLives() <= 0) {
+            if (typeof showOutOfEnergyModal === 'function') showOutOfEnergyModal();
+        } else if (typeof notify !== 'undefined') {
+            const lives = DB.isPro() ? '∞' : DB.getLives();
+            notify.info(`Te quedan <b>${lives}</b> de 5 energías.`, '⚡ Energía');
+        }
+    });
+
     // ═══════════════════════════════════════════════════════════════════════
     //  LESSON VIEW
     // ═══════════════════════════════════════════════════════════════════════

@@ -24,6 +24,92 @@ let lessonStartTime = 0;
 let initialExerciseCount = 0;
 let correctFirstTryCount = 0;
 
+// ─── Sin energía / Recarga ──────────────────────────────────────────────────
+
+/**
+ * Muestra el modal de "sin energía" con la opción de recargar las 5 energías
+ * por 100 nodos. Reutilizable desde el dashboard (al intentar abrir una lección
+ * o al pulsar el contador de energía) y desde dentro de una lección.
+ *
+ * @param {Object}   [opts]
+ * @param {boolean}  [opts.fromLesson=false] - Si se invoca dentro de una lección
+ *                   (el botón secundario vuelve al inicio); en el dashboard cierra.
+ * @param {Function} [opts.onRecharged]      - Callback tras recargar con éxito.
+ */
+function showOutOfEnergyModal(opts = {}) {
+    if (typeof Swal === 'undefined') return;
+    const currentNodes = DB.getStats().nodes || 0;
+    const RECHARGE_COST = 100;
+    const canAfford = currentNodes >= RECHARGE_COST;
+
+    return Swal.fire({
+        html: `
+            <div class="nrg-modal">
+                <div class="nrg-icon"><i class="fas fa-battery-empty"></i></div>
+                <h2 class="nrg-title">¡Te quedaste sin energía!</h2>
+                <p class="nrg-sub">Espera a que se recargue, o restáurala al instante con tus nodos.</p>
+                <div class="nrg-card">
+                    <div class="nrg-card-head"><i class="fas fa-bolt"></i> Recarga instantánea</div>
+                    <div class="nrg-card-desc">Restaura tus 5 energías ahora mismo</div>
+                    <div class="nrg-price">
+                        <span class="nrg-cost">100 <span class="nrg-nodes">Nodos</span></span>
+                        <i class="fas fa-arrow-right nrg-arrow"></i>
+                        <span class="nrg-gain">+5 <i class="fas fa-bolt"></i></span>
+                    </div>
+                    <div class="nrg-balance ${canAfford ? 'ok' : 'no'}">
+                        Tu saldo: <b>${currentNodes} Nodos</b>
+                        ${canAfford ? '<i class="fas fa-circle-check"></i>' : '· saldo insuficiente'}
+                    </div>
+                </div>
+            </div>`,
+        showDenyButton: canAfford,
+        confirmButtonText: opts.fromLesson ? 'Volver al inicio' : 'Cerrar',
+        denyButtonText: '<i class="fas fa-bolt"></i> Recargar (100 Nodos)',
+        buttonsStyling: false,
+        reverseButtons: true,
+        allowOutsideClick: !opts.fromLesson,
+        customClass: {
+            popup: 'swal-themed nrg-popup',
+            actions: 'nrg-actions',
+            confirmButton: 'nrg-btn nrg-btn--ghost',
+            denyButton: 'nrg-btn nrg-btn--primary'
+        }
+    }).then(async (result) => {
+        if (result.isDenied) {
+            // ── Economía server-authoritative (H-1) ──────────────
+            // La recarga pasa por la CF purchaseStoreItem, que descuenta nodos
+            // y setea lives = 5 atómicamente.
+            const purchaseResult = await DB.purchaseStoreItemOnServer('life_recharge');
+            if (purchaseResult.success) {
+                updateStatsDisplay();
+                Swal.fire({
+                    html: `
+                        <div class="nrg-modal">
+                            <div class="nrg-icon nrg-icon--success"><i class="fas fa-battery-full"></i></div>
+                            <h2 class="nrg-title">¡Energía recargada!</h2>
+                            <p class="nrg-sub">Recuperaste tus <b>5 energías</b>. ¡A seguir aprendiendo!</p>
+                            <div class="nrg-balance-pill"><i class="fas fa-gem"></i> Saldo: <b>${purchaseResult.remaining} Nodos</b></div>
+                        </div>`,
+                    buttonsStyling: false,
+                    confirmButtonText: '¡Genial!',
+                    allowOutsideClick: false,
+                    customClass: {
+                        popup: 'swal-themed nrg-popup',
+                        actions: 'nrg-actions',
+                        confirmButton: 'nrg-btn nrg-btn--success'
+                    }
+                }).then(() => {
+                    if (typeof opts.onRecharged === 'function') opts.onRecharged();
+                });
+            } else {
+                showCustomAlert('Error', purchaseResult.error || 'No se pudo recargar la energía.', 'error');
+            }
+        } else if (opts.fromLesson) {
+            returnToLessons();
+        }
+    });
+}
+
 // ─── Lesson Start / Exit ──────────────────────────────────────────────────────
 
 /**
@@ -35,7 +121,9 @@ let correctFirstTryCount = 0;
  */
 function startLesson(lesson, startIndex = 0, startPoints = 0) {
     if (!DB.isPro() && DB.getLives() <= 0) {
-        showCustomAlert('¡Sin vidas!', 'Espera a que se recarguen para seguir aprendiendo 💔', 'error');
+        // En vez de un mensaje sin salida, ofrecemos recargar; si recarga con
+        // éxito, la lección arranca automáticamente.
+        showOutOfEnergyModal({ onRecharged: () => startLesson(lesson, startIndex, startPoints) });
         return;
     }
 
@@ -101,18 +189,28 @@ function exitLesson() {
         return;
     }
 
+    // El botón resaltado es "Continuar aprendiendo" (acción positiva, incentiva
+    // a quedarse). "Sí, salir" queda como secundario. Por eso confirm = continuar
+    // y deny = salir; con focusConfirm + reverseButtons, Enter mantiene la lección.
     Swal.fire({
         title: '¿Salir de la lección?',
         text: "Perderás el progreso de esta lección si sales ahora.",
         icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#64748b',
-        confirmButtonText: 'Sí, salir',
-        cancelButtonText: 'Continuar aprendiendo',
-        customClass: { popup: 'swal-themed' }
+        showDenyButton: true,
+        focusConfirm: true,
+        reverseButtons: true,
+        confirmButtonText: 'Continuar aprendiendo',
+        denyButtonText: 'Sí, salir',
+        buttonsStyling: false,
+        customClass: {
+            popup: 'swal-themed',
+            actions: 'nrg-actions',
+            confirmButton: 'nrg-btn nrg-btn--success',
+            denyButton: 'nrg-btn nrg-btn--danger-ghost'
+        }
     }).then((result) => {
-        if (result.isConfirmed) returnToLessons();
+        // Solo salir si el usuario eligió explícitamente "Sí, salir".
+        if (result.isDenied) returnToLessons();
     });
 }
 
@@ -386,76 +484,8 @@ function checkAnswer() {
             }
 
             if (DB.getLives() <= 0) {
-                setTimeout(() => {
-                    const currentNodes = DB.getStats().nodes || 0;
-                    const RECHARGE_COST = 100;
-                    const canAfford = currentNodes >= RECHARGE_COST;
-
-                    Swal.fire({
-                        html: `
-                            <div class="nrg-modal">
-                                <div class="nrg-icon"><i class="fas fa-battery-empty"></i></div>
-                                <h2 class="nrg-title">¡Te quedaste sin energía!</h2>
-                                <p class="nrg-sub">Espera a que se recargue, o restáurala al instante con tus nodos.</p>
-                                <div class="nrg-card">
-                                    <div class="nrg-card-head"><i class="fas fa-bolt"></i> Recarga instantánea</div>
-                                    <div class="nrg-card-desc">Restaura tus 5 energías ahora mismo</div>
-                                    <div class="nrg-price">
-                                        <span class="nrg-cost">100 <span class="nrg-nodes">Nodos</span></span>
-                                        <i class="fas fa-arrow-right nrg-arrow"></i>
-                                        <span class="nrg-gain">+5 <i class="fas fa-bolt"></i></span>
-                                    </div>
-                                    <div class="nrg-balance ${canAfford ? 'ok' : 'no'}">
-                                        Tu saldo: <b>${currentNodes} Nodos</b>
-                                        ${canAfford ? '<i class="fas fa-circle-check"></i>' : '· saldo insuficiente'}
-                                    </div>
-                                </div>
-                            </div>`,
-                        showDenyButton: canAfford,
-                        confirmButtonText: 'Volver al inicio',
-                        denyButtonText: '<i class="fas fa-bolt"></i> Recargar (100 Nodos)',
-                        buttonsStyling: false,
-                        reverseButtons: true,
-                        allowOutsideClick: false,
-                        customClass: {
-                            popup: 'swal-themed nrg-popup',
-                            actions: 'nrg-actions',
-                            confirmButton: 'nrg-btn nrg-btn--ghost',
-                            denyButton: 'nrg-btn nrg-btn--primary'
-                        }
-                    }).then(async (result) => {
-                        if (result.isDenied) {
-                            // ── Economía server-authoritative (H-1) ──────────────
-                            // La recarga de vidas pasa por la CF purchaseStoreItem
-                            // que descuenta nodos y setea lives = 5 atómicamente.
-                            const purchaseResult = await DB.purchaseStoreItemOnServer('life_recharge');
-                            if (purchaseResult.success) {
-                                updateStatsDisplay();
-                                Swal.fire({
-                                    html: `
-                                        <div class="nrg-modal">
-                                            <div class="nrg-icon nrg-icon--success"><i class="fas fa-battery-full"></i></div>
-                                            <h2 class="nrg-title">¡Energía recargada!</h2>
-                                            <p class="nrg-sub">Recuperaste tus <b>5 energías</b>. ¡A seguir aprendiendo!</p>
-                                            <div class="nrg-balance-pill"><i class="fas fa-gem"></i> Saldo: <b>${purchaseResult.remaining} Nodos</b></div>
-                                        </div>`,
-                                    buttonsStyling: false,
-                                    confirmButtonText: '¡Genial!',
-                                    allowOutsideClick: false,
-                                    customClass: {
-                                        popup: 'swal-themed nrg-popup',
-                                        actions: 'nrg-actions',
-                                        confirmButton: 'nrg-btn nrg-btn--success'
-                                    }
-                                });
-                            } else {
-                                showCustomAlert('Error', purchaseResult.error || 'No se pudo recargar la energía.', 'error');
-                            }
-                        } else {
-                            returnToLessons();
-                        }
-                    });
-                }, 1000);
+                // Tras la animación de pérdida, ofrecer recarga (modal reutilizable).
+                setTimeout(() => showOutOfEnergyModal({ fromLesson: true }), 1000);
             }
         }
     }
@@ -664,6 +694,7 @@ document.addEventListener('DOMContentLoaded', () => {
 if (typeof window !== 'undefined') {
     window.exitLesson = exitLesson;
     window.startLesson = startLesson;
+    window.showOutOfEnergyModal = showOutOfEnergyModal;
     window.selectOption = selectOption;
     window.checkAnswer = checkAnswer;
     window.nextExercise = nextExercise;

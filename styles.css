@@ -7302,6 +7302,17 @@ h2,
 }
 .nrg-btn--success:hover { background: #16a34a; transform: translateY(-1px); }
 
+/* Botón secundario "destructivo" (ghost rojo): de-emfatiza salir */
+.nrg-btn--danger-ghost {
+    background: transparent;
+    color: #ef4444;
+    border: 1px solid var(--surface-border);
+}
+.nrg-btn--danger-ghost:hover {
+    background: rgba(239, 68, 68, 0.10);
+    border-color: rgba(239, 68, 68, 0.45);
+}
+
 /* Pill de saldo (modal de éxito) */
 .nrg-balance-pill {
     display: inline-flex;
