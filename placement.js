@@ -271,12 +271,20 @@ function showPlacementResults() {
     const percentage = (placementScore / PLACEMENT_QUESTIONS.length) * 100;
     let message = "";
 
-    if (percentage >= 80) {
-        message = "¡Increíble! Tienes conocimientos avanzados. Hemos desbloqueado el Módulo 1 y 2 para ti.";
+    // Mapeo de puntaje → módulos desbloqueados. Con 4 módulos, escalamos el
+    // desbloqueo para que el usuario avanzado no tenga que repetir contenido.
+    // El Módulo 4 (nube/avanzado) nunca se desbloquea por placement: se gana.
+    if (percentage >= 85) {
+        message = "¡Excelente! Dominas los fundamentos. Hemos desbloqueado los Módulos 1, 2 y 3 para ti.";
         unlockModule(1);
         unlockModule(2);
-    } else if (percentage >= 40) {
-        message = "¡Bien hecho! Tienes una buena base. Hemos desbloqueado el Módulo 1.";
+        unlockModule(3);
+    } else if (percentage >= 60) {
+        message = "¡Muy bien! Tienes una base sólida. Hemos desbloqueado los Módulos 1 y 2 para ti.";
+        unlockModule(1);
+        unlockModule(2);
+    } else if (percentage >= 35) {
+        message = "¡Bien hecho! Tienes una buena base. Hemos desbloqueado el Módulo 1 para ti.";
         unlockModule(1);
     } else {
         message = "Gracias por hacer el test. Te recomendamos empezar desde el principio para asentar bases.";

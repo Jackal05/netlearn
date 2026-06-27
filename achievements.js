@@ -131,6 +131,30 @@ const ACHIEVEMENTS = [
                 return { value: done, max: m.length || 1 };
             } catch (e) { return { value: 0, max: 1 }; }
         }
+    },
+    {
+        id: 'module_4',
+        title: 'Erudito — Módulo 4',
+        description: 'Completa todas las lecciones del Módulo 4.',
+        icon: 'fa-cloud',
+        iconColor: '#0ea5e9',
+        iconBg: 'rgba(14,165,233,0.12)',
+        reward: 1500,
+        condition: (stats, progress) => {
+            try {
+                if (typeof lessons === 'undefined') return false;
+                const m = lessons.filter(l => l.module && l.module.includes('4'));
+                return m.length > 0 && m.every(l => (progress?.completedLessons || []).includes(l.id));
+            } catch (e) { return false; }
+        },
+        progressFn: (stats, progress) => {
+            try {
+                if (typeof lessons === 'undefined') return { value: 0, max: 1 };
+                const m = lessons.filter(l => l.module && l.module.includes('4'));
+                const done = m.filter(l => (progress?.completedLessons || []).includes(l.id)).length;
+                return { value: done, max: m.length || 1 };
+            } catch (e) { return { value: 0, max: 1 }; }
+        }
     }
 ];
 

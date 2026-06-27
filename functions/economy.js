@@ -41,6 +41,7 @@ const ACHIEVEMENTS = {
   module_1:     { reward: 500,  check: (d) => moduleComplete(d.completed, 1) },
   module_2:     { reward: 800,  check: (d) => moduleComplete(d.completed, 2) },
   module_3:     { reward: 1000, check: (d) => moduleComplete(d.completed, 3) },
+  module_4:     { reward: 1500, check: (d) => moduleComplete(d.completed, 4) },
 };
 
 // ── Catálogo de la tienda (precios fijos server-side) ──────────────────────────

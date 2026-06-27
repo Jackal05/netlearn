@@ -12,6 +12,48 @@
 const _SVG_EYE_OPEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const _SVG_EYE_CLOSED = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
 
+// ─── Validación de calidad del correo ──────────────────────────────────────────
+
+// Dominios desechables/temporales conocidos: se bloquean en el registro para
+// mantener una base de usuarios real y reducir rebotes.
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+    'dolofan.com', 'him6.com', 'mailinator.com', 'guerrillamail.com',
+    'tempmail.com', 'temp-mail.org', '10minutemail.com', 'yopmail.com',
+    'trashmail.com', 'sharklasers.com', 'getnada.com', 'maildrop.cc',
+    'dispostable.com', 'fakeinbox.com', 'throwawaymail.com', 'mohmal.com'
+]);
+
+// Typos frecuentes de dominios populares → corrección sugerida.
+const COMMON_DOMAIN_TYPOS = {
+    'gmail.con': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.cm': 'gmail.com',
+    'gmail.om': 'gmail.com', 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com',
+    'gnail.com': 'gmail.com', 'gamil.com': 'gmail.com', 'gmail.comm': 'gmail.com',
+    'hotmail.con': 'hotmail.com', 'hotmial.com': 'hotmail.com', 'hotmai.com': 'hotmail.com',
+    'hotmal.com': 'hotmail.com', 'outlook.con': 'outlook.com', 'outlok.com': 'outlook.com',
+    'outloo.com': 'outlook.com', 'yahoo.con': 'yahoo.com', 'yaho.com': 'yahoo.com',
+    'yahooo.com': 'yahoo.com', 'icloud.con': 'icloud.com', 'iclod.com': 'icloud.com'
+};
+
+/**
+ * Valida la calidad de un correo más allá del formato: detecta typos de dominios
+ * comunes (gmail.con → gmail.com) y bloquea dominios desechables.
+ * @returns {{ ok: boolean, reason: string }}
+ */
+function validateEmailQuality(email) {
+    const v = (email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+        return { ok: false, reason: 'Correo no válido' };
+    }
+    const domain = v.split('@')[1];
+    if (COMMON_DOMAIN_TYPOS[domain]) {
+        return { ok: false, reason: `¿Quisiste decir @${COMMON_DOMAIN_TYPOS[domain]}?` };
+    }
+    if (DISPOSABLE_EMAIL_DOMAINS.has(domain)) {
+        return { ok: false, reason: 'No se permiten correos temporales o desechables' };
+    }
+    return { ok: true, reason: '' };
+}
+
 // ─── Password helpers ─────────────────────────────────────────────────────────
 
 /**
@@ -144,9 +186,9 @@ function initRegisterListeners() {
 
         if (!v) { setRegHint('hint-email', '', ''); return; }
 
-        const formatOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-        if (!formatOk) {
-            setRegHint('hint-email', 'Correo no válido', 'error');
+        const quality = validateEmailQuality(v);
+        if (!quality.ok) {
+            setRegHint('hint-email', quality.reason, 'error');
             return;
         }
 
@@ -287,10 +329,13 @@ async function submitRegister() {
         setRegHint('hint-email', 'El correo electrónico es obligatorio', 'error');
         emailInput.classList.add('input-error');
         hasError = true;
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        setRegHint('hint-email', 'Ingresa un correo válido', 'error');
-        emailInput.classList.add('input-error');
-        hasError = true;
+    } else {
+        const emailQuality = validateEmailQuality(email);
+        if (!emailQuality.ok) {
+            setRegHint('hint-email', emailQuality.reason === 'Correo no válido' ? 'Ingresa un correo válido' : emailQuality.reason, 'error');
+            emailInput.classList.add('input-error');
+            hasError = true;
+        }
     }
 
     const { score } = getPasswordStrength(password);
