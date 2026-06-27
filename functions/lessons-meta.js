@@ -18,72 +18,92 @@ const LESSON_META = {
   },
   "2": {
     "module": 1,
-    "maxPoints": 50,
+    "maxPoints": 60,
     "requiresPro": false
   },
   "3": {
     "module": 1,
-    "maxPoints": 50,
+    "maxPoints": 70,
     "requiresPro": false
   },
   "4": {
     "module": 1,
-    "maxPoints": 50,
+    "maxPoints": 70,
     "requiresPro": false
   },
   "5": {
-    "module": 2,
-    "maxPoints": 30,
+    "module": 1,
+    "maxPoints": 70,
     "requiresPro": false
   },
   "6": {
     "module": 2,
-    "maxPoints": 30,
+    "maxPoints": 60,
     "requiresPro": false
   },
   "7": {
     "module": 2,
-    "maxPoints": 30,
+    "maxPoints": 60,
     "requiresPro": false
   },
   "8": {
     "module": 2,
-    "maxPoints": 30,
+    "maxPoints": 60,
     "requiresPro": false
   },
   "9": {
-    "module": 3,
-    "maxPoints": 30,
+    "module": 2,
+    "maxPoints": 50,
     "requiresPro": false
   },
   "10": {
-    "module": 3,
-    "maxPoints": 30,
+    "module": 2,
+    "maxPoints": 70,
     "requiresPro": false
   },
   "11": {
     "module": 3,
-    "maxPoints": 30,
+    "maxPoints": 70,
     "requiresPro": false
   },
   "12": {
-    "module": 4,
-    "maxPoints": 30,
+    "module": 3,
+    "maxPoints": 60,
     "requiresPro": false
   },
   "13": {
-    "module": 4,
-    "maxPoints": 30,
+    "module": 3,
+    "maxPoints": 60,
     "requiresPro": false
   },
   "14": {
-    "module": 4,
-    "maxPoints": 30,
+    "module": 3,
+    "maxPoints": 60,
     "requiresPro": false
   },
   "15": {
+    "module": 3,
+    "maxPoints": 70,
+    "requiresPro": false
+  },
+  "16": {
     "module": 4,
-    "maxPoints": 30,
+    "maxPoints": 60,
+    "requiresPro": false
+  },
+  "17": {
+    "module": 4,
+    "maxPoints": 60,
+    "requiresPro": false
+  },
+  "18": {
+    "module": 4,
+    "maxPoints": 60,
+    "requiresPro": false
+  },
+  "19": {
+    "module": 4,
+    "maxPoints": 60,
     "requiresPro": false
   }
 };
@@ -94,24 +114,28 @@ const MODULE_LESSONS = {
     1,
     2,
     3,
-    4
+    4,
+    5
   ],
   "2": [
-    5,
     6,
     7,
-    8
+    8,
+    9,
+    10
   ],
   "3": [
-    9,
-    10,
-    11
-  ],
-  "4": [
+    11,
     12,
     13,
     14,
     15
+  ],
+  "4": [
+    16,
+    17,
+    18,
+    19
   ]
 };
 

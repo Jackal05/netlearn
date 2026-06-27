@@ -54,7 +54,7 @@ All JS modules are loaded via `<script>` tags in `index.html`. The single instan
 - `ui.js` — Dashboard rendering, roadmap, theme toggle (dark/light persisted to `localStorage`)
 - `store.js` — Pro modal, Stripe/PayPal checkout
 - `profile.js` — Username change with node cost
-- `lessons.js` — Static data: all 15 lessons and 150+ exercises (Theory, MultipleChoice, Input types)
+- `lessons.js` — Static data: all 19 lessons (4 módulos: M1=5, M2=5, M3=5, M4=4) y ~190 ejercicios (Theory, MultipleChoice, Input types)
 - `placement.js` — 20-question initial placement test
 
 ### FirebaseDB internals — critical non-obvious behavior
