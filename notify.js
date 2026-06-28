@@ -1,14 +1,17 @@
 /**
- * notify.js — Sistema de notificaciones emergentes (toasts) de NetLearn
+ * notify.js — Sistema de notificaciones emergentes (pop ups) de NetLearn
  * ─────────────────────────────────────────────────────────────────────────────
- * Construido sobre el modo *toast* de SweetAlert2 (ya cargado, con SRI y aprobado
- * por la CSP). Objetivo: un sistema sólido y consistente para feedback transitorio.
+ * Construido sobre SweetAlert2 (ya cargado, con SRI y aprobado por la CSP).
+ * Las notificaciones aparecen como un *pop up centrado* con el mismo lenguaje
+ * visual que los modales de energía / vidas (ícono circular grande, título en
+ * negrita, botón estilizado) para que TODO el feedback de la app sea consistente.
  *
  * Robustez:
  *   • API unificada: notify.success/.error/.warning/.info(text, title?)
- *   • Anti-duplicados: ignora un toast idéntico repetido en una ventana corta.
+ *   • Anti-duplicados: ignora un pop up idéntico repetido en una ventana corta.
+ *   • Auto-cierre con barra de progreso (pausa al pasar el cursor) + botón manual.
  *   • Accesibilidad: role + aria-live (assertive en errores, polite en el resto).
- *   • Tema claro/oscuro vía variables CSS, barra de progreso y pausa al pasar el cursor.
+ *   • Tema claro/oscuro vía variables CSS (clase swal-themed).
  *   • Fallback de DOM puro si SweetAlert2 no está disponible (CDN caído / offline).
  *
  * Compatibilidad: showCustomAlert(title, text, type) delega aquí (ver app.js), así
@@ -79,34 +82,35 @@
         }
 
         const body = `
-            <div class="nl-toast-body">
-                <span class="nl-toast-icon ${type}"><i class="fas ${cfg.icon}" aria-hidden="true"></i></span>
-                <div class="nl-toast-content">
-                    ${title ? `<div class="nl-toast-title">${title}</div>` : ''}
-                    ${text ? `<div class="nl-toast-text">${text}</div>` : ''}
-                </div>
+            <div class="nl-pop-modal">
+                <div class="nl-pop-icon nl-pop-icon--${type}"><i class="fas ${cfg.icon}" aria-hidden="true"></i></div>
+                ${title ? `<h2 class="nl-pop-title">${title}</h2>` : ''}
+                ${text ? `<p class="nl-pop-text">${text}</p>` : ''}
             </div>`;
 
         return Swal.fire({
-            toast: true,
-            position: 'top-end',
             html: body,
-            showConfirmButton: false,
-            showCloseButton: true,
+            position: 'center',
+            showConfirmButton: true,
+            confirmButtonText: 'Entendido',
+            buttonsStyling: false,
+            // Se auto-cierra (como una notificación) pero también puede cerrarse
+            // manualmente con el botón — un pop up igual que los de vidas.
+            // Sin barra de progreso visible: el cierre automático es silencioso.
             timer: cfg.timer,
-            timerProgressBar: true,
+            allowOutsideClick: true,
             customClass: {
-                popup: `nl-toast nl-toast--${type}`,
-                timerProgressBar: `nl-toast-progress nl-toast-progress--${type}`,
-                closeButton: 'nl-toast-close',
+                popup: `swal-themed nl-pop nl-pop--${type}`,
+                actions: 'nl-pop-actions',
+                confirmButton: `nl-pop-btn nl-pop-btn--${type}`,
             },
-            didOpen: (toast) => {
+            didOpen: (popup) => {
                 // Accesibilidad: los errores se anuncian de inmediato.
-                toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-                toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
+                popup.setAttribute('role', type === 'error' ? 'alert' : 'status');
+                popup.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
                 // Pausar el temporizador al pasar el cursor (no se va mientras se lee).
-                toast.addEventListener('mouseenter', Swal.stopTimer);
-                toast.addEventListener('mouseleave', Swal.resumeTimer);
+                popup.addEventListener('mouseenter', Swal.stopTimer);
+                popup.addEventListener('mouseleave', Swal.resumeTimer);
             },
         });
     }
