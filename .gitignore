@@ -24,6 +24,7 @@ firebase-debug.*.log
 firestore-debug.log
 ui-debug.log
 emulator-data/
+firebase-export-*/
 
 # ─── Node.js / Cloud Functions ───────────────────────────────────────────────
 node_modules/

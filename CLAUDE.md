@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **NetLearn** is a gamified networking-education SPA (Duolingo-style) deployed at [netlearn.net](https://netlearn.net). Stack: Vanilla JS frontend + Firebase (Auth, Firestore, Hosting) + Cloud Functions (Node.js 22) + Stripe/PayPal para compra de **nodos** (moneda del juego).
 
-**Modelo: 100% gratuito.** Todo el contenido es libre; no hay plan Pro/suscripciones. La única monetización es la compra opcional de paquetes de nodos con dinero real. (El plan Pro existió antes y fue retirado — ver nota en *Cloud Functions*.)
+**Modelo de acceso:** todo el contenido de aprendizaje está disponible sin suscripción. No hay plan Pro ni suscripciones; se ofrecen paquetes opcionales de nodos mediante pago único. La función isPro() se conserva por compatibilidad con cuentas antiguas.
 
 ## Commands
 
@@ -52,9 +52,9 @@ All JS modules are loaded via `<script>` tags in `index.html`. The single instan
 - `auth.js` — Registration/login/Google Sign-In, email verification gate
 - `game.js` — Lesson engine, exercise rendering, lives system
 - `ui.js` — Dashboard rendering, roadmap, theme toggle (dark/light persisted to `localStorage`)
-- `store.js` — Pro modal, Stripe/PayPal checkout
+- `store.js` — Store for optional node packs and Stripe/PayPal checkout
 - `profile.js` — Username change with node cost
-- `lessons.js` — Static data: all 19 lessons (4 módulos: M1=5, M2=5, M3=5, M4=4) y ~190 ejercicios (Theory, MultipleChoice, Input types)
+- `lessons.js` — Static data: 19 lessons in 4 modules and 192 exercises (74 theory, 97 multiple-choice, 21 input)
 - `placement.js` — 20-question initial placement test
 
 ### FirebaseDB internals — critical non-obvious behavior
@@ -79,7 +79,7 @@ All functions are in `us-central1`, runtime Node.js 22. Auth triggers (`onUserCr
 
 Sensitive functions use **sliding-window rate limiting** via Firestore transactions on `_rateLimits/{key}`. Key patterns:
 
-> **NOTE (modelo gratuito):** El plan **Pro fue eliminado** — NetLearn es 100% gratuito. Se borraron `validatePlanUpgrade`, `redeemPromoCode`, `cancelSubscription`, `checkExpiredSubscriptions`, los planes de suscripción de PayPal (`initPayPalPlans`) y las ramas de suscripción de los webhooks. **Se conserva** la compra de paquetes de **nodos** con dinero real (Stripe/PayPal pago único). `isPro()` permanece en el código (devuelve `false` salvo usuarios Pro legacy con suscripción aún vigente).
+> **Modelo actual:** no hay plan Pro ni suscripciones. Se conservan las compras opcionales de paquetes de nodos con pago único (Stripe/PayPal). La función `isPro()` sigue dando compatibilidad a cuentas Pro legacy que todavía tengan una suscripción vigente.
 
 - **Username login** (`loginWithUsername`): username → UID lookup → server fetches email → verifies password against Firebase REST API (`identitytoolkit.googleapis.com`, requires `WEBAPP_API_KEY` env var) → creates Custom Token → client uses `signInWithCustomToken`. Email never exposed to client.
 - **Anti-replay payments** (Stripe/PayPal webhooks, `type: 'nodes'`): cada `session.id`/`order.id` se escribe atómicamente en `_usedPayments`; los duplicados se rechazan.
@@ -100,9 +100,9 @@ Sensitive functions use **sliding-window rate limiting** via Firestore transacti
 - `currentActiveLesson` is always a deep-copy (`JSON.parse(JSON.stringify(lesson))`) — never mutate `lessons[]` directly.
 - Wrong answers are re-enqueued at the end of the exercises array with `isRetry: true` for review at lesson end.
 - `sanitizeTheoryHTML()` uses **DOMPurify** (ALLOWED_TAGS: `b`, `strong`, `em`, `i`, `code`, `pre`, `br`, `ul`, `ol`, `li`, `p`, `h4`, `span`; ALLOWED_ATTR: none). If DOMPurify failed to load, a hardened regex fallback keeps allowed tag names but strips ALL attributes and escapes everything else.
-- Lives are only deducted for non-Pro users. Pro users have `∞` lives.
+- Lives are only deducted for non-Pro users. Legacy Pro accounts recognized by `isPro()` keep unlimited lives; the current product does not sell Pro.
 - bfcache (Safari back button from payment redirect): `pageshow` with `event.persisted` forces `location.reload()` to prevent stale state.
-- Post-payment polling: `store.js:checkPaymentStatus()` polls `DB._loadFromFirestore()` every 2s for up to 20s waiting for the webhook to activate Pro.
+- Post-payment polling: `store.js:checkPaymentStatus()` refreshes Firestore while waiting for the webhook to credit purchased nodes.
 
 ### Firestore Security
 
@@ -118,7 +118,7 @@ Sensitive functions use **sliding-window rate limiting** via Firestore transacti
 
 ### Environment Variables (`functions/.env`)
 
-Required: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `FRONTEND_URL`, `WEBAPP_API_KEY` (Firebase Web API key — needed by `loginWithUsername` to verify passwords server-side), `PROMO_CODE_PRO` (promo code for free Pro access), `BETTER_STACK_TOKEN` (optional logging). See `functions/.env.example`.
+Required for payments and account flows: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `FRONTEND_URL`, and `WEBAPP_API_KEY` (Firebase Web API key used by `loginWithUsername`). Email functions also need `GMAIL_USER` and `GMAIL_APP_PASSWORD`. `BETTER_STACK_TOKEN` is optional. See `functions/.env.example`.
 
 ## Code Conventions
 
@@ -127,7 +127,7 @@ Required: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHO
 - **Modals:** Use SweetAlert2 (`Swal`) — all modals should pass `customClass: { popup: 'swal-themed' }` (or an equivalent) so dark mode CSS applies
 - **Firestore writes:** Always go through `FirebaseDB` methods, never call `db.collection(...)` directly from UI modules
 - **New Cloud Functions:** Must include `assertRateLimit(key, max, windowSeconds)` for any user-triggered endpoint; use the existing pattern from `index.js`
-- **After calling a Cloud Function that modifies plan/nodes/name:** reload from Firestore with `await DB._loadFromFirestore()` rather than setting `DB.data` fields directly, to get the authoritative server state
+- **After calling a Cloud Function that modifies nodes or username:** reload from Firestore with `await DB._loadFromFirestore()` rather than setting `DB.data` fields directly, to get the authoritative server state
 
 ## Pending Items (from Roadmap)
 
